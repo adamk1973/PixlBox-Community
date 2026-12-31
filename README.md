@@ -6,12 +6,12 @@ Keep a photograph with the handwriting on its back. Add a date, names and a stor
 
 ![Local print archive with three historical photographs](preview.png)
 
-## Start with Docker Compose
+## Start with Docker Compose 2.20.2 or newer
 
 From the project folder run
 
 ```sh
-docker compose up -d --build
+docker compose up --wait --build
 ```
 
 Open [PixlBox on this computer](http://127.0.0.1:4377). Use `docker compose down` to stop it. The named volume `archive` holds the database between runs. Removing the volume deletes your archive.

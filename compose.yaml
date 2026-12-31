@@ -7,6 +7,13 @@ services:
       PIXLBOX_OPENAI_API_KEY: ${PIXLBOX_OPENAI_API_KEY:-}
     volumes:
       - archive:/data
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4377/').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 15s
+      timeout: 4s
+      start_period: 6s
+      start_interval: 1s
+      retries: 3
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
