@@ -1,0 +1,71 @@
+name: Community packages
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  windows:
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm run build
+      - run: choco install nsis --yes --no-progress
+      - run: ./packaging/windows/build.ps1
+      - run: ./packaging/windows/test.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-x64
+          path: packaging/windows/*-Setup-x64.exe
+          if-no-files-found: error
+  container:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      packages: write
+      contents: read
+    env:
+      IMAGE: ghcr.io/adamk1973/pixlbox-community:0.1.0-alpha.1
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Build and test a clean image
+        run: |
+          set -eu
+          docker build --label org.opencontainers.image.source=https://github.com/adamk1973/PixlBox-Community --label org.opencontainers.image.revision=$GITHUB_SHA --label org.opencontainers.image.licenses=MIT -t "$IMAGE" .
+          docker save "$IMAGE" | gzip > PixlBox-Community-0.1.0-alpha.1-linux-amd64.tar.gz
+          docker image rm "$IMAGE"
+          docker load -i PixlBox-Community-0.1.0-alpha.1-linux-amd64.tar.gz
+          run_image() {
+            docker run -d --name pixlbox --read-only --cap-drop ALL -p 127.0.0.1:4377:4377 -v archive:/data "$IMAGE"
+            curl --retry 8 --retry-all-errors --retry-delay 1 -fsS http://127.0.0.1:4377/ >/dev/null
+          }
+          run_image
+          id=35d08f21-8e34-46af-9fc4-6a6b1d241910
+          curl -fsS -H 'X-PixlBox: 1' -F "id=$id" -F title=Sample -F taken=1940 -F notes=Colorado -F original=@public/place.jpg -F scan=@public/place.jpg -F thumb=@public/place.jpg http://127.0.0.1:4377/api/prints
+          docker stop --timeout 4 pixlbox
+          docker rm pixlbox
+          run_image
+          curl -fsS "http://127.0.0.1:4377/api/prints/$id/original" -o /tmp/original.jpg
+          cmp public/place.jpg /tmp/original.jpg
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-amd64
+          path: PixlBox-Community-*-linux-amd64.tar.gz
+          compression-level: 0
+          if-no-files-found: error
+      - name: Publish verified image to GitHub Container Registry
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push "$IMAGE"
+          docker logout ghcr.io

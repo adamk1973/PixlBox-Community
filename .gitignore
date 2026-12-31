@@ -11,3 +11,6 @@ playwright-report/
 *.partial
 .snapshot-*/
 PixlBox-20*/
+packaging/windows/payload/
+packaging/windows/remove-files.nsh
+packaging/windows/*.exe
