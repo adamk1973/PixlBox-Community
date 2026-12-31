@@ -11,7 +11,7 @@ FROM node:24-bookworm-slim
 WORKDIR /app
 RUN mkdir /data && chown node:node /data
 COPY --from=build /app/dist ./dist
-COPY package.json server.js ./
+COPY package.json server.js backup.js ./
 ENV PIXLBOX_DATA=/data PIXLBOX_CONTAINER=1
 USER node
 EXPOSE 4377

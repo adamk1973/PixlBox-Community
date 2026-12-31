@@ -8,3 +8,6 @@ data/
 *.log
 test-results/
 playwright-report/
+*.partial
+.snapshot-*/
+PixlBox-20*/

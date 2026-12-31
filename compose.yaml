@@ -5,6 +5,9 @@ services:
       - "127.0.0.1:4377:4377"
     environment:
       PIXLBOX_OPENAI_API_KEY: ${PIXLBOX_OPENAI_API_KEY:-}
+      PIXLBOX_OLLAMA_MODEL: ${PIXLBOX_OLLAMA_MODEL:-}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     volumes:
       - archive:/data
     healthcheck:

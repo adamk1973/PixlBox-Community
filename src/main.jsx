@@ -2,6 +2,8 @@ import React, { useState, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
   Plus,
+  FolderInput,
+  Trash2,
   HardDrive,
   RotateCw,
   ArrowLeft,
@@ -16,8 +18,6 @@ import {
 import "@fontsource-variable/dm-sans/wght.css";
 import "@fontsource/dm-serif-text/latin-400.css";
 import {
-  checkPhotoFile,
-  decode,
   detectPrint,
   renderScan,
   scaled,
@@ -25,33 +25,12 @@ import {
   fullFrame,
 } from "./imaging.js";
 import { useAsyncAction } from "./useAsyncAction.js";
+import { openImage, api } from "./client.js";
+import { Import, Export } from "./Transfer.jsx";
+import { People } from "./People.jsx";
 import "./style.css";
 
 const filePath = (p, kind) => "/api/prints/" + p.id + "/" + kind;
-async function api(path, body) {
-  const response = await fetch(
-    "/api/" + path,
-    body ? { method: "POST", headers: { "X-PixlBox": "1" }, body } : undefined,
-  );
-  const data = await response.json();
-  if (!response.ok)
-    throw new Error(data.error || "Could not reach the archive.");
-  return data;
-}
-async function openImage(file) {
-  checkPhotoFile(file);
-  if (!["image/jpeg", "image/png", "image/webp"].includes(file.type))
-    throw new Error("Choose a JPEG, PNG or WebP file.");
-  const bitmap = await decode(file);
-  if (
-    Math.min(bitmap.width, bitmap.height) < 2 ||
-    bitmap.width * bitmap.height > 64000000
-  ) {
-    bitmap.close();
-    throw new Error("Choose a photograph up to 64 megapixels.");
-  }
-  return bitmap;
-}
 function usePreview(blob) {
   const [url, set] = useState("");
   useEffect(() => {
@@ -92,7 +71,9 @@ function Picker({ children, onFile, primary = false, disabled }) {
   );
 }
 
-function Editor({ print, ai, close, saved }) {
+function Editor({ print, ai, ollama, close, saved, moved }) {
+  const [faces, setFaces] = useState(null);
+  const [confirm, setConfirm] = useState(false);
   const [title, setTitle] = useState(print.title);
   const [taken, setTaken] = useState(print.taken || "");
   const [notes, setNotes] = useState(print.notes || "");
@@ -164,19 +145,33 @@ function Editor({ print, ai, close, saved }) {
           bitmap.close();
         }
       } else data.set("version", print.version);
+      if (faces)
+        data.set(
+          "faces",
+          JSON.stringify(
+            faces
+              .filter((f) => f.person.trim())
+              .map(({ person, descriptor, box }) => ({
+                person,
+                descriptor,
+                box,
+              })),
+          ),
+        );
       if (back) data.set("back", back);
       saved(await api("prints", data));
     });
   }
-  function readWriting() {
-    setWorking("read");
+  function readWriting(provider) {
+    setWorking(provider);
+    setSuggestion("");
     run(async () => {
       const blob =
         back || (await (await fetch(filePath(print, "back"))).blob());
       const bitmap = await openImage(blob);
       try {
         const result = await api(
-          "transcribe",
+          provider,
           await toJpeg(scaled(bitmap, 1200), 0.85),
         );
         setSuggestion(result.text);
@@ -313,17 +308,46 @@ function Editor({ print, ai, close, saved }) {
               {back ? "Replace back" : "Add back of print"}
             </Picker>
           )}
-          {hasBack && ai && (
+          {!isNew && (
+            <People
+              print={print}
+              faces={faces}
+              setFaces={setFaces}
+              run={run}
+              busy={busy}
+            />
+          )}
+          {hasBack && (ai || ollama) && (
             <section className="ai">
-              <p>
-                Transcription sends a preview of the back to OpenAI using your
-                key. API charges may apply.
-              </p>
-              <button type="button" onClick={readWriting}>
-                {busy && working === "read"
-                  ? "Reading…"
-                  : "Send preview to OpenAI"}
-              </button>
+              {ollama && (
+                <>
+                  <p>
+                    Read a preview of the back using your Ollama model ({ollama}
+                    ).
+                  </p>
+                  <button type="button" onClick={() => readWriting("ollama")}>
+                    {busy && working === "ollama"
+                      ? "Reading…"
+                      : "Read with Ollama"}
+                  </button>
+                </>
+              )}
+              {ai && (
+                <>
+                  <p>
+                    Transcription sends a preview of the back to OpenAI using
+                    your key. API charges may apply.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => readWriting("transcribe")}
+                  >
+                    {busy && working === "transcribe"
+                      ? "Reading…"
+                      : "Send preview to OpenAI"}
+                  </button>
+                </>
+              )}
               {suggestion && (
                 <>
                   <p className="suggestion">{suggestion}</p>
@@ -360,6 +384,43 @@ function Editor({ print, ai, close, saved }) {
               Cancel
             </button>
           </div>
+          {!isNew &&
+            (confirm ? (
+              <section className="trash-confirm">
+                <p>
+                  Move this print and its back to Trash? Unsaved edits will be
+                  lost. You can restore both sides.
+                </p>
+                <div className="controls">
+                  <button type="button" onClick={() => setConfirm(false)}>
+                    Keep print
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      run(async () =>
+                        moved(
+                          await api(
+                            "prints/" + print.id + "/trash",
+                            String(print.version),
+                          ),
+                        ),
+                      )
+                    }
+                  >
+                    Move to Trash
+                  </button>
+                </div>
+              </section>
+            ) : (
+              <button
+                className="plain"
+                type="button"
+                onClick={() => setConfirm(true)}
+              >
+                <Trash2 /> Trash this print
+              </button>
+            ))}
           {isNew && (
             <small>
               PixlBox keeps your original file alongside the edited scan.
@@ -372,6 +433,18 @@ function Editor({ print, ai, close, saved }) {
 }
 
 function App() {
+  const [importing, setImporting] = useState(false),
+    [trash, setTrash] = useState(false);
+  const moved = (p) => {
+    setCatalog((c) => ({
+      ...c,
+      prints: c.prints.map((x) => (x.id === p.id ? p : x)),
+    }));
+    exit();
+    setQuery("");
+    setMessage(p.removed ? "Moved to Trash." : "Print restored.");
+    setTrash(false);
+  };
   const [catalog, setCatalog] = useState(null),
     [print, setPrint] = useState(null);
   const [query, setQuery] = useState(""),
@@ -400,13 +473,18 @@ function App() {
       }
     });
   }
-  const visible = catalog?.prints.filter((p) =>
+  const active = catalog?.prints.filter((p) => !p.removed) || [];
+  const removed = catalog?.prints.filter((p) => p.removed) || [];
+  const visible = (trash ? removed : active).filter((p) =>
     query
       .toLowerCase()
       .trim()
       .split(/\s+/)
       .every((word) =>
-        [p.title, p.taken, p.notes].join(" ").toLowerCase().includes(word),
+        [p.title, p.taken, p.notes, p.people || ""]
+          .join(" ")
+          .toLowerCase()
+          .includes(word),
       ),
   );
   const exit = () => {
@@ -426,10 +504,22 @@ function App() {
         </div>
       </header>
       <main className="wrap">
-        {print ? (
+        {importing ? (
+          <Import
+            close={() => {
+              setImporting(false);
+              setCatalog(null);
+              setQuery("");
+              setMessage("");
+              load();
+            }}
+          />
+        ) : print ? (
           <Editor
             print={print}
             ai={catalog.ai}
+            ollama={catalog.ollama}
+            moved={moved}
             close={exit}
             saved={(p) => {
               setCatalog({
@@ -454,16 +544,48 @@ function App() {
             {catalog && (
               <>
                 <div className="heading">
-                  <h1>Print archive</h1>
-                  {!!catalog.prints.length && (
-                    <Picker
-                      primary
-                      disabled={busy}
-                      onFile={(f) => add(() => f)}
-                    >
-                      <Plus /> Add print
-                    </Picker>
-                  )}
+                  <h1>{trash ? "Trash" : "Print archive"}</h1>
+                  <div className="controls">
+                    {!!removed.length && (
+                      <button
+                        disabled={busy}
+                        onClick={() => {
+                          setTrash(!trash);
+                          setQuery("");
+                          setMessage("");
+                        }}
+                      >
+                        {trash ? (
+                          <>
+                            <ArrowLeft />
+                            Archive
+                          </>
+                        ) : (
+                          <>
+                            <Trash2 />
+                            Trash ({removed.length})
+                          </>
+                        )}
+                      </button>
+                    )}
+                    {!trash && (
+                      <button
+                        disabled={busy}
+                        onClick={() => setImporting(true)}
+                      >
+                        <FolderInput /> Import
+                      </button>
+                    )}
+                    {!trash && !!active.length && (
+                      <Picker
+                        primary
+                        disabled={busy}
+                        onFile={(f) => add(() => f)}
+                      >
+                        <Plus /> Add print
+                      </Picker>
+                    )}
+                  </div>
                 </div>
                 {message && (
                   <p className="saved" role="status">
@@ -471,7 +593,7 @@ function App() {
                     {message}
                   </p>
                 )}
-                {catalog.prints.length === 0 ? (
+                {!trash && active.length === 0 ? (
                   <section className="empty">
                     <div className="stack" aria-hidden="true">
                       <img src="/cover.jpg" alt="" />
@@ -521,7 +643,7 @@ function App() {
                           aria-label="Search archive"
                           value={query}
                           onChange={(e) => setQuery(e.target.value)}
-                          placeholder="Search names, dates and notes"
+                          placeholder="Search the archive"
                         />
                       </label>
                       <small>
@@ -529,15 +651,34 @@ function App() {
                         {visible.length === 1 ? "print" : "prints"}
                       </small>
                     </div>
+                    {!trash && <Export prints={visible} />}
                     <section className="grid" aria-label="Prints">
                       {visible.map((p) => (
-                        <button key={p.id} onClick={() => setPrint(p)}>
+                        <button
+                          disabled={busy}
+                          key={p.id}
+                          onClick={() =>
+                            trash
+                              ? run(async () =>
+                                  moved(
+                                    await api(
+                                      "prints/" + p.id + "/restore",
+                                      String(p.version),
+                                    ),
+                                  ),
+                                )
+                              : setPrint(p)
+                          }
+                        >
                           <img
                             src={filePath(p, "thumb")}
                             alt=""
                             loading="lazy"
                           />
-                          <strong>{p.title}</strong>
+                          <strong>
+                            {trash ? "Restore · " : ""}
+                            {p.title}
+                          </strong>
                           <small>
                             {p.taken}{" "}
                             {!!p.hasBack && (
@@ -552,7 +693,11 @@ function App() {
                     {!visible.length && <p>No prints match your search.</p>}
                   </>
                 )}
-                {busy && <p role="status">Preparing your print…</p>}
+                {busy && (
+                  <p role="status">
+                    {trash ? "Restoring…" : "Preparing your print…"}
+                  </p>
+                )}
               </>
             )}
           </>

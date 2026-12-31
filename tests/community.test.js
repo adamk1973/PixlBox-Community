@@ -1,0 +1,161 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { once } from "node:events";
+import { archive } from "../server.js";
+import { snapshot } from "../backup.js";
+import { matchFaces } from "../src/match.js";
+import { planImport, exportPrints, sidecar } from "../src/transfer.js";
+
+test("folder pairs respect directories, and lone backs and ambiguous matches stay out", () => {
+  const files = [
+    "x/Lake_A.JPG",
+    "x/Lake_b.jpg",
+    "y/Lake.jpg",
+    "y/Lake_back.png",
+    "y/Fair_back.png",
+    "z/Scan.jpg",
+    "z/Scan_front.jpg",
+    "z/.hidden.jpg",
+    "z/paper.txt",
+    "z/dog.jpg",
+  ].map((webkitRelativePath) => ({ webkitRelativePath }));
+  const { items, warnings } = planImport(files);
+  assert.deepEqual(
+    items.map((x) => [x.title, x.back?.webkitRelativePath]),
+    [
+      ["Lake", "x/Lake_b.jpg"],
+      ["Lake", "y/Lake_back.png"],
+      ["dog", undefined],
+    ],
+  );
+  assert.equal(warnings.length, 4);
+});
+test("Immich export pairs JPEG and PNG with escaped XMP. A failed write cannot report a completed print.", async () => {
+  const p = {
+    id: "mock",
+    title: "A & B",
+    taken: "1941",
+    people: "Jo <Joe>",
+    notes: "April & May",
+    hasBack: true,
+    version: 1,
+  };
+  const contents = new Map(),
+    progress = [];
+  const folder = {
+    keys: () => [],
+    getFileHandle: async (name) => ({
+      createWritable: async () => ({
+        write: async (data) => contents.set(name, data),
+        close: async () => {},
+      }),
+    }),
+  };
+  const root = { getDirectoryHandle: async () => folder };
+  const fetchImage = async (url) =>
+    new Response(
+      new Blob(["fixture"], {
+        type: url.includes("back") ? "image/png" : "image/jpeg",
+      }),
+    );
+  await exportPrints(root, [p], (n) => progress.push(n), fetchImage);
+  assert.deepEqual(
+    [...contents.keys()],
+    [
+      "mock_front.jpg.xmp",
+      "mock_front.jpg",
+      "mock_back.png.xmp",
+      "mock_back.png",
+    ],
+  );
+  assert.match(
+    contents.get("mock_back.png.xmp"),
+    /A &amp; B \(back\)\n1941\nJo &lt;Joe&gt;\nApril &amp; May/,
+  );
+  assert.deepEqual(progress, [1]);
+  assert.ok(!sidecar(p, "scan").includes("descriptor"));
+  await assert.rejects(
+    exportPrints(
+      root,
+      [p],
+      (n) => progress.push(n),
+      async () => new Response("", { status: 409 }),
+    ),
+    /changed/,
+  );
+  assert.deepEqual(progress, [1]);
+});
+test("match a named example locally and avoid confidently naming ambiguous matches", () => {
+  const descriptor = Array(128).fill(0);
+  const known = [{ person: "Example", descriptor }];
+  assert.equal(matchFaces([{ descriptor }], known)[0].group, "Example");
+  assert.equal(
+    matchFaces([{ descriptor }], [...known, { person: "Other", descriptor }])[0]
+      .group,
+    undefined,
+  );
+  assert.equal(
+    matchFaces([{ descriptor: Array(128).fill(1) }], known)[0].group,
+    undefined,
+  );
+});
+test("upgrade an existing print, test local model separation and back up a running archive", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "pixlbox-upgrade-"));
+  const db = new DatabaseSync(join(directory, "pixlbox.sqlite"));
+  db.exec(
+    "CREATE TABLE prints(id TEXT PRIMARY KEY,title TEXT,taken TEXT,notes TEXT,original BLOB,scan BLOB,thumb BLOB,back BLOB,version INTEGER DEFAULT 1) STRICT",
+  );
+  const original = await readFile("public/cover.jpg"),
+    id = crypto.randomUUID();
+  db.prepare(
+    "INSERT INTO prints(id,title,taken,notes,original,scan,thumb) VALUES(?,?,?,?,?,?,?)",
+  ).run(id, "Legacy", "1941", "test", original, original, original);
+  db.close();
+  const calls = [];
+  const server = archive({
+    directory,
+    key: "never-pass-this",
+    model: "vision:local",
+    send: async (url, opts) => {
+      calls.push({ url, opts });
+      if (calls.length === 1) throw new Error("Provider failure");
+      return Response.json({ response: "  Note  ", done: true });
+    },
+  }).listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(async () => {
+    await new Promise((resolve) => server.close(resolve));
+    await rm(directory, { recursive: true, force: true });
+  });
+  const base = "http://127.0.0.1:" + server.address().port + "/api/";
+  const catalog = await (await fetch(base + "prints")).json();
+  assert.equal(catalog.prints[0].title, "Legacy");
+  assert.equal(catalog.ollama, "vision:local");
+  const post = () =>
+    fetch(base + "ollama", {
+      method: "POST",
+      headers: { "X-PixlBox": "1", "Content-Type": "image/jpeg" },
+      body: original,
+    });
+  assert.equal((await post()).status, 502);
+  assert.deepEqual(await (await post()).json(), { text: "Note" });
+  for (const { url, opts } of calls) {
+    assert.equal(url, "http://127.0.0.1:11434/api/generate");
+    assert.equal(opts.headers.Authorization, undefined);
+    assert.equal(JSON.parse(opts.body).images[0], original.toString("base64"));
+  }
+  const backup = await snapshot(directory, join(directory, "copies"));
+  const check = new DatabaseSync(backup, { readOnly: true });
+  try {
+    assert.deepEqual(
+      Buffer.from(check.prepare("SELECT original FROM prints").get().original),
+      original,
+    );
+  } finally {
+    check.close();
+  }
+});

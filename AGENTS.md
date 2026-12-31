@@ -5,3 +5,5 @@ Read memory.md and decisions.md. Pull before edits and push completed changes. N
 The [Interior loading button](https://www.interior.dev/docs/loading-button) and [source](https://github.com/ddoemonn/interior) informed PixlBox's React hook in src/useAsyncAction.js. It is adapted from revision b6b272307464ba79db7183cee0515846d7eb1f9c under the MIT notice in public/INTERIOR-LICENSE.txt. Keep duplicate prevention, retryable drafts, keyboard submission and accurate status in src/main.jsx. No Motion dependency.
 
 Run npm test, npm run build and npm run test:ui. Check desktop and phone layouts, failed saves, paired original downloads and the no-key path. Never send real photos or spend API credit in automated checks.
+
+Batch imports and Immich folder exports in src/Transfer.jsx reuse the Interior-derived action hook. src/People.jsx and the Trash confirmation in src/main.jsx use the same real-operation feedback and native controls. Preserve review before naming faces or requesting transcription, local-only storage and the MIT notices. Use public sample prints for tests. Leave funding, licensing and repository visibility untouched until the owner decides.
