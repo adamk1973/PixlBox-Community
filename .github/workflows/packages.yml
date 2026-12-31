@@ -19,7 +19,7 @@ jobs:
       - run: choco install nsis --yes --no-progress
       - run: ./packaging/windows/build.ps1
       - run: ./packaging/windows/test.ps1
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: windows-x64
           path: packaging/windows/*-Setup-x64.exe
@@ -40,7 +40,7 @@ jobs:
       - name: Build and test a clean image
         run: |
           set -eu
-          docker build --label org.opencontainers.image.source=https://github.com/adamk1973/PixlBox-Community --label org.opencontainers.image.revision=$GITHUB_SHA --label org.opencontainers.image.licenses=MIT -t "$IMAGE" .
+          docker build --platform linux/amd64 --provenance=false --label org.opencontainers.image.source=https://github.com/adamk1973/PixlBox-Community --label org.opencontainers.image.revision=$GITHUB_SHA --label org.opencontainers.image.licenses=MIT -t "$IMAGE" .
           docker save "$IMAGE" | gzip > PixlBox-Community-0.1.0-alpha.1-linux-amd64.tar.gz
           docker image rm "$IMAGE"
           docker load -i PixlBox-Community-0.1.0-alpha.1-linux-amd64.tar.gz
@@ -56,7 +56,7 @@ jobs:
           run_image
           curl -fsS "http://127.0.0.1:4377/api/prints/$id/original" -o /tmp/original.jpg
           cmp public/place.jpg /tmp/original.jpg
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: linux-amd64
           path: PixlBox-Community-*-linux-amd64.tar.gz
@@ -69,3 +69,6 @@ jobs:
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           docker push "$IMAGE"
           docker logout ghcr.io
+          docker image rm "$IMAGE"
+          docker pull "$IMAGE"
+          docker image inspect "$IMAGE" --format '{{.Architecture}}' | grep -x amd64

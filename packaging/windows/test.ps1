@@ -23,7 +23,7 @@ function Remove-PixlBoxTest {
 Install-PixlBoxTest
 $file=Get-Item public\place.jpg
 $id=[guid]::NewGuid().ToString()
-$receipt=Invoke-RestMethod -Method Post -Uri $url -Headers @{'X-PixlBox'='1'} -Form @{id=$id;title='Colorado';taken='1940';notes='Sample';original=$file;scan=$file;thumb=$file}
+$receipt=Invoke-RestMethod -Method Post -Uri $url -Headers @{'X-PixlBox'='1'} -Form @{id=$id;title='Colorado';taken='1940';notes='Sample';original=$file;scan=(Get-Item public\outing.jpg);thumb=(Get-Item public\cover.jpg)}
 if($receipt.id -ne $id){throw 'Save failed'}
 Remove-PixlBoxTest
 Install-PixlBoxTest
