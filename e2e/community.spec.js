@@ -120,7 +120,11 @@ test("folder import, recognition and Trash round trip", async ({
     expect(problems).toEqual([]);
   } finally {
     await page.close();
-    await new Promise((r) => server.close(r));
+    // Drop speculative browser connections after closing the test page.
+    await new Promise((resolve) => {
+      server.close(resolve);
+      server.closeAllConnections();
+    });
     await rm(dir, { recursive: true, force: true });
     await rm(source, { recursive: true, force: true });
   }

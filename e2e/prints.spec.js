@@ -86,7 +86,11 @@ test("local print workflow, failure and retry", async ({ page }, info) => {
     expect(issues).toEqual([]);
   } finally {
     await page.close();
-    await new Promise((resolve) => server.close(resolve));
+    // Drop speculative browser connections after closing the test page.
+    await new Promise((resolve) => {
+      server.close(resolve);
+      server.closeAllConnections();
+    });
     await rm(directory, { recursive: true, force: true });
   }
 });
@@ -131,7 +135,11 @@ test("handwriting needs a click, supports retry and leaves the suggestion for re
     expect(calls).toBe(2);
   } finally {
     await page.close();
-    await new Promise((resolve) => server.close(resolve));
+    // Drop speculative browser connections after closing the test page.
+    await new Promise((resolve) => {
+      server.close(resolve);
+      server.closeAllConnections();
+    });
     await rm(directory, { recursive: true, force: true });
   }
 });

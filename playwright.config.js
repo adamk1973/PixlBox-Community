@@ -1,6 +1,6 @@
 export default {
   testDir: "./e2e",
-  use: { channel: process.env.PLAYWRIGHT_CHANNEL || undefined },
+  use: { actionTimeout: 10000, trace: "retain-on-failure", channel: process.env.PLAYWRIGHT_CHANNEL || undefined },
   projects: [
     { name: "desktop", use: { viewport: { width: 1366, height: 880 } } },
     {
