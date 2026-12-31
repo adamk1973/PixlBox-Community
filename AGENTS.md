@@ -7,3 +7,5 @@ The [Interior loading button](https://www.interior.dev/docs/loading-button) and 
 Run npm test, npm run build and npm run test:ui. Check desktop and phone layouts, failed saves, paired original downloads and the no-key path. Never send real photos or spend API credit in automated checks.
 
 Batch imports and Immich folder exports in src/Transfer.jsx reuse the Interior-derived action hook. src/People.jsx and the Trash confirmation in src/main.jsx use the same real-operation feedback and native controls. Preserve review before naming faces or requesting transcription, local-only storage and the MIT notices. Use public sample prints for tests. Leave funding, licensing and repository visibility untouched until the owner decides.
+
+Release policy for Community code is MIT. Retain LICENSE, BRANDING.md, SECURITY.md, sample credits and upstream notices in distributions. Never package a live working folder. Build from a clean checkout and include only the runtime, built interface and public documentation. Keep npm publishing disabled and funding off until separately requested.

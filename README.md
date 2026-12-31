@@ -1,24 +1,45 @@
 # PixlBox Community Edition
 
-Keep a photograph with the handwriting on its back. Add a date, names and a story, then search them in a private archive on your computer.
+[![Community checks](https://github.com/adamk1973/PixlBox-Community/actions/workflows/check.yml/badge.svg)](https://github.com/adamk1973/PixlBox-Community/actions/workflows/check.yml) [![License MIT](https://img.shields.io/badge/license-MIT-674ba0)](LICENSE)
 
-**Private development preview.** Try copies of prints first. This edition has its own database and never connects to a hosted PixlBox account. It currently supports a single trusted computer.
+Keep the handwriting on the back of an old photograph with the picture on the front. Import a folder of scans, restore faded colors, name the people you recognize and search your family archive on your own computer.
 
-![Local print archive with three historical photographs](preview.png)
+**Public alpha · One trusted computer · No account or API key required**
 
-## Start with Docker Compose 2.20.2 or newer
+[Download the ready-to-run ZIP](https://github.com/adamk1973/PixlBox-Community/releases/download/v0.1.0-alpha.1/PixlBox-Community-0.1.0-alpha.1.zip) · [Release notes](https://github.com/adamk1973/PixlBox-Community/releases/tag/v0.1.0-alpha.1) · [Report an issue](https://github.com/adamk1973/PixlBox-Community/issues)
 
-From the project folder run
+![Print archive showing the Import button and a stack of historical photos](preview.png)
+
+## Try it in five minutes
+
+1. Install [Node.js](https://nodejs.org/) 24.15 or newer. Download and extract the ready-to-run ZIP above into a new writable folder.
+2. Open a terminal in the extracted folder containing `server.js` and run `node server.js`. The ZIP already includes the built interface.
+3. Enter `http://127.0.0.1:4377` in your browser and choose **Try a sample print**. Press Ctrl+C in the terminal to stop the app.
+
+Use copies of prints while testing this alpha. PixlBox has no login. Keep it on your own computer and back up the unencrypted archive. This edition has its own database and does not connect to your hosted PixlBox account. Read the [security and privacy notes](SECURITY.md).
+
+## Run from source
+
+Download [the source ZIP](https://github.com/adamk1973/PixlBox-Community/archive/refs/tags/v0.1.0-alpha.1.zip) and extract it, or clone the release with Git.
+
+```sh
+git clone --branch v0.1.0-alpha.1 --depth 1 https://github.com/adamk1973/PixlBox-Community.git
+cd PixlBox-Community
+```
+
+### Docker Compose
+
+With Docker and a recent Compose v2 installed, run the following in the source folder.
 
 ```sh
 docker compose up --wait --build
 ```
 
-Open [PixlBox on this computer](http://127.0.0.1:4377). Use `docker compose down` to stop it. The named volume `archive` holds the database between runs. Removing the volume deletes your archive.
+Enter `http://127.0.0.1:4377` in the browser on the Docker host. Use `docker compose down` to stop it. The named volume `archive` keeps the database between runs. Removing the volume deletes your archive.
 
-## Start with Node.js
+### Node.js
 
-Use Node.js 24.15 or newer. From the project folder run
+With Node.js 24.15 or newer, run the following in the source folder.
 
 ```sh
 npm ci
@@ -26,7 +47,7 @@ npm run build
 npm start
 ```
 
-Open [the local archive](http://127.0.0.1:4377). Press Ctrl+C to stop. The default location is `data/pixlbox.sqlite`. Set `PIXLBOX_DATA` to a private directory on a local disk to change it. Docker and Node have separate default archives.
+Enter `http://127.0.0.1:4377` in your browser. Press Ctrl+C to stop. The default Node archive location is `data/pixlbox.sqlite` under the working directory. Set `PIXLBOX_DATA` to a private directory on a local disk to change it. Docker and Node have separate default archives.
 
 ## Save a print
 
@@ -94,8 +115,10 @@ To check a backup, copy it to an empty local directory as `pixlbox.sqlite`. Star
 
 Run `npm test` for image processing, persistence, conflict and provider tests. For browser coverage run `npm run build`, `npx playwright install chromium`, then `npm run test:ui`. Tests use temporary archives and public sample photographs.
 
-This is an early conversion. Live network access, Immich synchronization and hosted archive migration remain future work.
+This alpha supports local archives, one-way Immich file exports and optional transcription. Tests cover the exported files and mock provider requests. Live Immich imports, transcription quality, physical phones and large NAS collections still need field testing.
 
-## Credits and release status
+## License and credits
 
-See [photograph credits](public/credits.txt), [Interior](public/INTERIOR-LICENSE.txt), [glur](public/GLUR-LICENSE.txt) and [dependency notices](public/DEPENDENCY-LICENSES.txt). The face runtime and weights come from [@vladmandic/face-api 1.7.15](https://www.npmjs.com/package/@vladmandic/face-api/v/1.7.15). Retain the [original MIT notice](public/models/LICENSE-face-api-original.txt), [fork MIT notice](public/models/LICENSE-face-api-vladmandic.txt) and [TensorFlow.js Apache license](public/models/LICENSE-apache-2.0.txt). The PixlBox name and artwork belong to the existing product. A public code license has not been selected yet.
+K2 AI Solutions, LLC releases the Community code under the [MIT license](LICENSE). See [PixlBox branding](BRANDING.md) for the separate name and logo guidelines. Contributions are welcome. See [how to contribute](CONTRIBUTING.md).
+
+See [photograph credits](public/credits.txt), [Interior](public/INTERIOR-LICENSE.txt), [glur](public/GLUR-LICENSE.txt) and [dependency notices](public/DEPENDENCY-LICENSES.txt). The face runtime and weights come from [@vladmandic/face-api 1.7.15](https://www.npmjs.com/package/@vladmandic/face-api/v/1.7.15). Retain the [original MIT notice](public/models/LICENSE-face-api-original.txt), [fork MIT notice](public/models/LICENSE-face-api-vladmandic.txt) and [TensorFlow.js Apache license](public/models/LICENSE-apache-2.0.txt).

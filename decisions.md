@@ -31,3 +31,11 @@
 **Why** — The owner wants to weigh licensing options before release and has deferred funding links.
 
 **Alternatives considered** — Public release under MIT or AGPLv3. Neither license has been selected.
+
+## 2026-12-31 | Open-source release
+
+**What** — Publish PixlBox Community Edition under MIT with a separate branding policy. Provide a downloadable alpha with the interface already built, plus source instructions and Docker Compose. Retain third-party notices. Leave funding links off.
+
+**Why** — The owner prioritizes adoption and permits commercial reuse. A built ZIP reduces setup to starting the local Node server. Keep the official product identity distinct from independent forks.
+
+**Alternatives considered** — AGPLv3, commercial-use restrictions and a longer private preview. MIT fits the owner's preference for broad reuse.

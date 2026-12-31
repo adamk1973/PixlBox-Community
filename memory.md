@@ -17,3 +17,9 @@ Bulk import reads a browser-selected folder or files, including mounted drives. 
 The People panel uses the existing PixlBox face runtime, three local model sets and the known-example matcher with user review. The source and assets came from the same PixlBox 03435ce checkout. License notices are in public/models. The local Ollama route is opt-in and independent of OpenAI. The Immich export writes images and XMP descriptions into a new directory. Review AGENTS.md and README.md for operation and credits.
 
 30 Node checks and six browser tests passed locally, including real browser detection on a historical sample, naming, retry, duplicate imports, original preservation, Trash restore and a browser filesystem export. Phone checks use emulation. Ollama and OpenAI requests used test doubles. No live Immich instance, real network share or hardware phone was used. Next verify those integrations with test copies, review model redistribution and brand permissions and discuss the license before publication. Funding is on hold.
+
+## 2026-12-31 | MIT public alpha
+
+The owner approved releasing the Community edition under MIT with separate PixlBox brand guidance. Release target v0.1.0-alpha.1 includes a built Node ZIP alongside source and Docker setup. See README.md, LICENSE, BRANDING.md and SECURITY.md. npm publishing stays disabled. The hosted service and its repository are independent. Keep funding links off pending a confirmed destination.
+
+The preflight reviewed the complete prior Git history, workflow logs, bundled notices, credited photographs and the face runtime and weight files against the upstream 1.7.15 package. Continue testing with public fixtures. Live NAS, Immich, physical phone and real provider tests remain open.

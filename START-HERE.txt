@@ -1,0 +1,28 @@
+PixlBox Community Edition   |   0.1.0-alpha.1
+
+This package runs on one computer with Node.js 24.15 or newer.
+Get Node.js from https://nodejs.org/
+
+1. Extract the entire ZIP into a new folder that you can write to.
+2. Open a terminal in the folder containing server.js.
+3. Run this command
+
+   node server.js
+
+4. Open http://127.0.0.1:4377 in a browser on the same computer.
+5. Choose Try a sample print. Stop the server with Ctrl+C.
+
+No npm installation, account or AI key is needed in this package.
+The source-code download requires a build. See README.md for details.
+
+The archive is saved in data/pixlbox.sqlite under the folder you start
+from. Keep that folder private and back it up before upgrading. The
+database is unencrypted. Keep your original photographs separately.
+Never expose the service to a network. This alpha has no login.
+
+To make a verified backup, specify a separate private destination
+
+   node backup.js "path-to-backup-folder"
+
+The MIT code license is in LICENSE. See BRANDING.md and SECURITY.md.
+Project and source https://github.com/adamk1973/PixlBox-Community
