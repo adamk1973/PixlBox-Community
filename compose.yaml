@@ -1,0 +1,14 @@
+services:
+  pixlbox:
+    build: .
+    ports:
+      - "127.0.0.1:4377:4377"
+    environment:
+      PIXLBOX_OPENAI_API_KEY: ${PIXLBOX_OPENAI_API_KEY:-}
+    volumes:
+      - archive:/data
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+volumes:
+  archive:

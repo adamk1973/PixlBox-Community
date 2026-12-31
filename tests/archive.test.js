@@ -1,0 +1,120 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { once } from "node:events";
+import { archive } from "../server.js";
+
+async function fixture(t, options = {}) {
+  const directory = await mkdtemp(join(tmpdir(), "pixlbox-"));
+  let server;
+  async function open() {
+    server = archive({ directory, ...options }).listen(0, "127.0.0.1");
+    await once(server, "listening");
+    const base = "http://127.0.0.1:" + server.address().port;
+    return (suffix = "", body, headers = {}) =>
+      fetch(base + "/api/" + suffix, {
+        method: body ? "POST" : "GET",
+        body,
+        headers: body ? { "X-PixlBox": "1", ...headers } : headers,
+      });
+  }
+  const close = () => new Promise((resolve) => server.close(resolve));
+  t.after(async () => {
+    if (server.listening) await close();
+    await rm(directory, { recursive: true, force: true });
+  });
+  return {
+    request: await open(),
+    restart: async () => {
+      await close();
+      return open();
+    },
+  };
+}
+const bytes = await readFile("public/place.jpg");
+const image = new Blob([bytes], { type: "image/jpeg" });
+function form() {
+  const data = new FormData();
+  for (const [k, v] of Object.entries({
+    id: crypto.randomUUID(),
+    title: "Colorado",
+    taken: "1940",
+    notes: "First",
+    original: image,
+    scan: image,
+    thumb: image,
+  }))
+    data.set(k, v);
+  return data;
+}
+
+test("preserves original and linked back on disk, rejects duplicate writes and stale metadata", async (t) => {
+  const { request, restart } = await fixture(t);
+  const data = form(),
+    id = data.get("id");
+  assert.equal((await request("prints", data)).status, 200);
+  assert.equal((await request("prints", data)).status, 409);
+  for (const k of ["original", "scan", "thumb"]) data.delete(k);
+  data.set("version", "1");
+  data.set("notes", "Revised");
+  data.set("back", image);
+  assert.equal((await request("prints", data)).status, 200);
+  assert.equal((await request("prints", data)).status, 409);
+  const read = await restart();
+  const catalog = await (await read("prints")).json();
+  assert.equal(catalog.prints.length, 1);
+  assert.equal(catalog.prints[0].notes, "Revised");
+  assert.equal(catalog.prints[0].version, 2);
+  for (const side of ["original", "back", "scan", "thumb"]) {
+    const result = await read("prints/" + id + "/" + side);
+    assert.deepEqual(Buffer.from(await result.arrayBuffer()), bytes);
+  }
+});
+test("rejects malformed saves, external origins and writes without a local client header", async (t) => {
+  const { request } = await fixture(t);
+  const data = form();
+  data.set("back", new Blob(["invalid"]));
+  assert.equal((await request("prints", data)).status, 400);
+  assert.equal(
+    (await request("prints", data, { "X-PixlBox": "" })).status,
+    403,
+  );
+  assert.equal(
+    (await request("prints", null, { origin: "https://example.com" })).status,
+    403,
+  );
+  assert.deepEqual(await (await request("prints")).json(), {
+    prints: [],
+    ai: false,
+  });
+  assert.equal((await request("transcribe", image)).status, 403);
+});
+test("only explicit transcription calls a fixed endpoint and strips provider errors", async (t) => {
+  let calls = 0;
+  const { request } = await fixture(t, {
+    key: "mock-secret",
+    send: async (url, opts) => {
+      calls++;
+      assert.equal(url, "https://api.openai.com/v1/responses");
+      assert.equal(JSON.parse(opts.body).store, false);
+      assert.equal(opts.headers.Authorization, "Bearer mock-secret");
+      if (calls === 2) return new Response("mock-secret", { status: 401 });
+      return Response.json({
+        status: "completed",
+        output: [{ content: [{ type: "output_text", text: "Colorado" }] }],
+      });
+    },
+  });
+  const data = form();
+  data.set("back", image);
+  assert.equal((await request("prints", data)).status, 200);
+  assert.equal(calls, 0);
+  assert.deepEqual(await (await request("transcribe", image)).json(), {
+    text: "Colorado",
+  });
+  const failure = await request("transcribe", image);
+  assert.equal(failure.status, 502);
+  assert.doesNotMatch(await failure.text(), /mock-secret/);
+});

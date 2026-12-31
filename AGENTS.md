@@ -1,0 +1,7 @@
+# PixlBox Community
+
+Read memory.md and decisions.md. Pull before edits and push completed changes. Never import production configuration, credentials, family photos, databases or private history. Keep the default server on loopback and test with temporary archives.
+
+The [Interior loading button](https://www.interior.dev/docs/loading-button) and [source](https://github.com/ddoemonn/interior) informed PixlBox's React hook in src/useAsyncAction.js. It is adapted from revision b6b272307464ba79db7183cee0515846d7eb1f9c under the MIT notice in public/INTERIOR-LICENSE.txt. Keep duplicate prevention, retryable drafts, keyboard submission and accurate status in src/main.jsx. No Motion dependency.
+
+Run npm test, npm run build and npm run test:ui. Check desktop and phone layouts, failed saves, paired original downloads and the no-key path. Never send real photos or spend API credit in automated checks.

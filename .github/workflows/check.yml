@@ -1,0 +1,33 @@
+name: Community checks
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - run: docker compose up -d --build
+      - name: Save and reopen a sample in Docker
+        run: |
+          set -eu
+          url=http://127.0.0.1:4377
+          curl -fsS --retry 8 --retry-connrefused "$url/" > /dev/null
+          id=35d08f21-8e34-46af-9fc4-6a6b1d241910
+          curl -fsS -H "X-PixlBox: 1" -F "id=$id" -F title=Sample -F taken=1940 -F notes=Colorado -F original=@public/place.jpg -F scan=@public/place.jpg -F thumb=@public/place.jpg "$url/api/prints"
+          docker compose up -d --force-recreate
+          curl -fsS --retry 8 --retry-connrefused "$url/api/prints/$id/original" -o /tmp/original.jpg
+          cmp public/place.jpg /tmp/original.jpg
+      - if: always()
+        run: docker compose down
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:ui
