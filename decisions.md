@@ -39,3 +39,11 @@
 **Why** — The owner prioritizes adoption and permits commercial reuse. A built ZIP reduces setup to starting the local Node server. Keep the official product identity distinct from independent forks.
 
 **Alternatives considered** — AGPLv3, commercial-use restrictions and a longer private preview. MIT fits the owner's preference for broad reuse.
+
+## 2026-12-31 | Release packaging
+
+**What** — Offer a per-user Windows x64 installer with bundled Node, an anonymous Linux amd64 Docker image and an offline image download alongside the Node ZIP.
+
+**Why** — Reduce setup for people scanning family prints while keeping archives local. Store data outside the installation and image.
+
+**Alternatives considered** — Requiring Node or a Docker build, a Windows service and a shared network instance. Keep a single trusted computer as the security boundary.

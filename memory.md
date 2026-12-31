@@ -23,3 +23,7 @@ The People panel uses the existing PixlBox face runtime, three local model sets 
 The owner approved releasing the Community edition under MIT with separate PixlBox brand guidance. Release target v0.1.0-alpha.1 includes a built Node ZIP alongside source and Docker setup. See README.md, LICENSE, BRANDING.md and SECURITY.md. npm publishing stays disabled. The hosted service and its repository are independent. Keep funding links off pending a confirmed destination.
 
 The preflight reviewed the complete prior Git history, workflow logs, bundled notices, credited photographs and the face runtime and weight files against the upstream 1.7.15 package. Continue testing with public fixtures. Live NAS, Immich, physical phone and real provider tests remain open.
+
+## 2026-12-31 | Desktop and Docker
+
+Packaging workflow run [53049009486](https://github.com/adamk1973/PixlBox-Community/actions/runs/53049009486) tested Windows uninstall and reinstall, Docker save/load, volume persistence and public pull. Windows x64 uses loopback port 4378 and preserves the user data folder on uninstall. Linux amd64 uses port 4377 and the pixlbox-data volume. Keep the alpha warning, backups, checksums and unsigned status visible. Test on personal Windows hardware and obtain a signing certificate before a wider stable release.

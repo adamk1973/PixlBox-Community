@@ -6,11 +6,33 @@ Keep the handwriting on the back of an old photograph with the picture on the fr
 
 **Public alpha · One trusted computer · No account or API key required**
 
-[Download the ready-to-run ZIP](https://github.com/adamk1973/PixlBox-Community/releases/download/v0.1.0-alpha.1/PixlBox-Community-0.1.0-alpha.1.zip) · [Release notes](https://github.com/adamk1973/PixlBox-Community/releases/tag/v0.1.0-alpha.1) · [Report an issue](https://github.com/adamk1973/PixlBox-Community/issues)
+[Download for Windows x64](https://github.com/adamk1973/PixlBox-Community/releases/download/v0.1.0-alpha.1/PixlBox-Community-0.1.0-alpha.1-Setup-x64.exe) · [Docker image](#docker-linux-x86-64) · [Node ZIP](https://github.com/adamk1973/PixlBox-Community/releases/download/v0.1.0-alpha.1/PixlBox-Community-0.1.0-alpha.1.zip) · [Release notes](https://github.com/adamk1973/PixlBox-Community/releases/tag/v0.1.0-alpha.1) · [Report an issue](https://github.com/adamk1973/PixlBox-Community/issues)
 
 ![Print archive showing the Import button and a stack of historical photos](preview.png)
 
-## Try it in five minutes
+## Choose an installation
+
+Use one installation per archive. Each option stores its own local database. Keep the original scans and a separate backup.
+
+### Windows x64
+
+[Download for Windows x64](https://github.com/adamk1973/PixlBox-Community/releases/download/v0.1.0-alpha.1/PixlBox-Community-0.1.0-alpha.1-Setup-x64.exe) and run Setup. This alpha is **unsigned**. Windows may show an unknown publisher warning. [Compare the SHA-256 checksum](https://github.com/adamk1973/PixlBox-Community/releases/download/v0.1.0-alpha.1/SHA256SUMS.txt) before installing. Node.js is included.
+
+Open **PixlBox Community** from Start and choose **Try a sample print**. Your browser opens on this PC at `http://127.0.0.1:4378`. To stop the app, right-click its tray icon and choose **Quit PixlBox**. After quitting, back up the whole `%LOCALAPPDATA%\PixlBox Community\Data` folder. Uninstalling leaves this folder in place.
+
+### Docker (Linux x86-64)
+
+Run this command on the computer where you will use PixlBox.
+
+```sh
+docker run -d --name pixlbox --restart unless-stopped --read-only --cap-drop ALL -p 127.0.0.1:4377:4377 -v pixlbox-data:/data ghcr.io/adamk1973/pixlbox-community:0.1.0-alpha.1
+```
+
+Open [the local archive](http://127.0.0.1:4377) on the Docker host. Use `docker stop pixlbox` and `docker start pixlbox` to stop and restart. Keep the named volume `pixlbox-data` and back it up while stopped. Leave the loopback address in place. There is no login.
+
+For an offline transfer, download the [image archive](https://github.com/adamk1973/PixlBox-Community/releases/download/v0.1.0-alpha.1/PixlBox-Community-0.1.0-alpha.1-linux-amd64.tar.gz), check its SHA-256 and run `docker load -i PixlBox-Community-0.1.0-alpha.1-linux-amd64.tar.gz` before the command above.
+
+### Portable ZIP with Node.js
 
 1. Install [Node.js](https://nodejs.org/) 24.15 or newer. Download and extract the ready-to-run ZIP above into a new writable folder.
 2. Open a terminal in the extracted folder containing `server.js` and run `node server.js`. The ZIP already includes the built interface.
@@ -83,11 +105,13 @@ Mount the completed folder read-only in Immich and scan it as an [external libra
 
 The archive works offline after installation. Both providers are disabled by default. Each request requires a separate click. A failed provider never causes automatic fallback.
 
+The Windows launcher inherits environment variables from Windows at startup. Quit PixlBox from the tray before restarting it. With the prebuilt Docker image, set the variable on the host and pass its name (for example, `-e PIXLBOX_OPENAI_API_KEY`) before the image name when creating the container. On Linux, add `--add-host=host.docker.internal:host-gateway` for host Ollama access. Keep keys private and out of scripts, screenshots and support requests.
+
 ### Local Ollama
 
 Install a [vision model](https://docs.ollama.com/capabilities/vision) locally in Ollama. Enable local-only operation with `OLLAMA_NO_CLOUD=1` on the Ollama server, restart it and set `PIXLBOX_OLLAMA_MODEL` to an installed model name in the PixlBox server environment. Restart PixlBox. Select **Read with Ollama** on a print with a back. Review the text before appending it.
 
-Node contacts the host loopback address on port 11434. Compose uses `host.docker.internal` on the same port. For Docker, the host service needs to be reachable from the container. Prefer running via Node when Ollama only listens on the host loopback. Keep Ollama off public networks. No API key is passed to Ollama.
+Node contacts the host loopback address on port 11434. The prebuilt image and Compose use `host.docker.internal` on the same port. For Docker, the host service needs to be reachable from the container. Prefer running via Node when Ollama only listens on the host loopback. Keep Ollama off public networks. No API key is passed to Ollama.
 
 ### OpenAI
 
@@ -101,7 +125,7 @@ Only run this preview on a trusted machine. There is no account or login. Local 
 
 For a running Node archive, use `npm run backup -- "path-to-private-backup-folder"`. A local SQLite snapshot passes an integrity check before copying. The command compares the destination bytes before naming the file `pixlbox.sqlite`. It creates a new dated subdirectory each time. A failed copy may leave a partial file. Reserve enough local space for the temporary snapshot. A private mapped NAS drive also works as the destination.
 
-For a manual file copy, stop the server before copying the database. For Node, copy the entire data directory to a separate backup location. For Docker, use these commands from the project folder, with a new backup filename each time.
+For a manual file copy, stop the server before copying the database. For Node, copy the entire data directory to a separate backup location. For the prebuilt Docker image, run `docker stop pixlbox`, then `docker cp pixlbox:/data ./pixlbox-backup` to a new private folder and `docker start pixlbox`. For Docker Compose from source, use these commands from the project folder, with a new backup filename each time.
 
 ```sh
 docker compose stop
