@@ -69,6 +69,7 @@ jobs:
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           docker push "$IMAGE"
           docker logout ghcr.io
+          docker rm -f pixlbox
           docker image rm "$IMAGE"
           docker pull "$IMAGE"
           docker image inspect "$IMAGE" --format '{{.Architecture}}' | grep -x amd64
