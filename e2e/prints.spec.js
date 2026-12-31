@@ -90,3 +90,48 @@ test("local print workflow, failure and retry", async ({ page }, info) => {
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+test("handwriting needs a click, supports retry and leaves the suggestion for review", async ({
+  page,
+}) => {
+  const directory = await mkdtemp(join(tmpdir(), "pixlbox-writing-"));
+  let calls = 0;
+  const server = archive({
+    directory,
+    key: "test-only",
+    send: async () => {
+      calls++;
+      if (calls === 1) return new Response("", { status: 503 });
+      return Response.json({
+        status: "completed",
+        output: [{ content: [{ type: "output_text", text: "At the fair" }] }],
+      });
+    },
+  }).listen(0, "127.0.0.1");
+  await once(server, "listening");
+  try {
+    await page.goto("http://127.0.0.1:" + server.address().port);
+    await page.getByText("Try a sample print").click();
+    await page
+      .locator("fieldset input[type=file]")
+      .setInputFiles("public/cover.jpg");
+    const submit = page.getByRole("button", { name: "Send preview to OpenAI" });
+    await expect(submit).toBeVisible();
+    expect(calls).toBe(0);
+    await submit.click();
+    await expect(page.getByRole("alert")).toContainText("Transcription failed");
+    await submit.click();
+    await expect(page.getByText("At the fair", { exact: true })).toBeVisible();
+    await expect(page.getByLabel("Notes")).toHaveValue("");
+    await page.getByRole("button", { name: "Append to notes" }).click();
+    await expect(page.getByLabel("Notes")).toHaveValue("At the fair");
+    await page.getByLabel("Notes").fill("Corrected");
+    await page.getByRole("button", { name: "Save print" }).click();
+    await expect(page.getByText("Both sides")).toBeVisible();
+    expect(calls).toBe(2);
+  } finally {
+    await page.close();
+    await new Promise((resolve) => server.close(resolve));
+    await rm(directory, { recursive: true, force: true });
+  }
+});

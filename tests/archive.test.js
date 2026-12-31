@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { copyFile, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { once } from "node:events";
@@ -9,8 +9,8 @@ import { archive } from "../server.js";
 async function fixture(t, options = {}) {
   const directory = await mkdtemp(join(tmpdir(), "pixlbox-"));
   let server;
-  async function open() {
-    server = archive({ directory, ...options }).listen(0, "127.0.0.1");
+  async function open(folder = directory) {
+    server = archive({ directory: folder, ...options }).listen(0, "127.0.0.1");
     await once(server, "listening");
     const base = "http://127.0.0.1:" + server.address().port;
     return (suffix = "", body, headers = {}) =>
@@ -27,6 +27,15 @@ async function fixture(t, options = {}) {
   });
   return {
     request: await open(),
+    restore: async () => {
+      await close();
+      const backup = await mkdtemp(join(directory, "restore-"));
+      await copyFile(
+        join(directory, "pixlbox.sqlite"),
+        join(backup, "pixlbox.sqlite"),
+      );
+      return open(backup);
+    },
     restart: async () => {
       await close();
       return open();
@@ -117,4 +126,22 @@ test("only explicit transcription calls a fixed endpoint and strips provider err
   const failure = await request("transcribe", image);
   assert.equal(failure.status, 502);
   assert.doesNotMatch(await failure.text(), /mock-secret/);
+});
+
+test("a stopped archive can be restored from just the database in a new folder", async (t) => {
+  const { request, restore } = await fixture(t);
+  const data = form();
+  const back = await readFile("public/cover.jpg");
+  data.set("back", new Blob([back]));
+  assert.equal((await request("prints", data)).status, 200);
+  const read = await restore();
+  const { prints } = await (await read("prints")).json();
+  assert.equal(prints[0].notes, "First");
+  for (const [side, expected] of [
+    ["original", bytes],
+    ["back", back],
+  ]) {
+    const photo = await read("prints/" + data.get("id") + "/" + side);
+    assert.deepEqual(Buffer.from(await photo.arrayBuffer()), expected);
+  }
 });

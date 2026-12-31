@@ -2,8 +2,7 @@ import { createServer } from "node:http";
 import { DatabaseSync } from "node:sqlite";
 import { mkdirSync } from "node:fs";
 import { readFile } from "node:fs/promises";
-import { join, extname, resolve } from "node:path";
-import { pathToFileURL } from "node:url";
+import { join, extname } from "node:path";
 
 const mb = 1024 * 1024;
 const types = {
@@ -259,7 +258,7 @@ export function archive({ directory, key = "", send = fetch }) {
   return server;
 }
 
-if (pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
+if (import.meta.main) {
   const port = Number(process.env.PORT || 4377);
   archive({
     directory: process.env.PIXLBOX_DATA || "./data",
