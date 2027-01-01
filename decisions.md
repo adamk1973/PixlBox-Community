@@ -63,3 +63,11 @@
 **Why** — Store signing can provide a trusted distribution path without buying a certificate. Separate storage avoids concurrent access to an existing standalone archive and keeps originals outside virtualized AppData.
 
 **Alternatives considered** — The standalone installer remains a separate option pending signing. No paid signing subscription or automatic Store publishing.
+
+## 2026-12-31 | Editor navigation and print inspection
+
+**What** — Keep save and side controls within reach, preserve the active search when updating an existing print, and confirm discarding edits. Use native dialogs in src/main.jsx and src/PrintPreview.jsx, ordinary pressed buttons and native filters. Keep the MIT-derived hook in src/useAsyncAction.js from Interior revision b6b272307464ba79db7183cee0515846d7eb1f9c and its public/INTERIOR-LICENSE.txt notice.
+
+**Why** — Phone tests showed key actions below the first screen. Returning to the archive could silently lose a draft. Users need to read small writing and find prints without dates or backs.
+
+**Alternatives considered** — Reviewed Interior Loading Button and Segmented Control. Native controls fit the current React and CSS setup, preserve reduced motion and avoid another runtime. No new upstream code copied. Avoid autosaving incomplete changes to the archive.

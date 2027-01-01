@@ -31,7 +31,6 @@ header {
 .heading,
 .controls,
 .toolbar,
-.actions,
 .search,
 .saved,
 small,
@@ -197,29 +196,159 @@ button[aria-pressed="true"]:hover {
 .intro .plain {
   margin-top: 8px;
 }
-form > .plain {
+.editor {
+  margin-top: -18px;
+}
+.editor-top {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding: 12px 0;
+  background: #15141a;
+  border-bottom: 1px solid var(--line);
+}
+.editor-row {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+}
+.editor-row h1 {
+  font-size: clamp(30px, 3.2vw, 44px);
+  padding-left: 24px;
+  border-left: 1px solid var(--line);
+}
+.editor-row .primary {
+  margin-left: auto;
+  min-width: 148px;
+}
+.editor :is(input, textarea, button, select, summary) {
+  scroll-margin-block: 106px 16px;
+}
+.editor .cancel {
+  justify-self: start;
+  order: 1;
+  color: var(--muted);
+}
+.editor fieldset > small {
+  line-height: 1.45;
+}
+.sides {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
   margin-bottom: 12px;
+  align-items: center;
+}
+.sides > span {
+  font-weight: 600;
+  padding-inline: 4px;
+}
+.sides button:has(svg) {
+  margin-left: auto;
+  color: var(--violet);
+  border-color: #8f7daa;
+}
+.sides button[aria-pressed] {
+  min-width: 88px;
+}
+.stage span {
+  position: absolute;
+  inset: auto 12px 12px auto;
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  font-size: 14px;
+  background: #17131bee;
+  padding: 8px 12px;
+  border: 1px solid #ffffff4d;
+  border-radius: 9px;
+}
+dialog {
+  background: var(--panel);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+}
+dialog::backdrop {
+  background: #09080ee8;
+}
+body:has(dialog[open]) {
+  overflow: hidden;
+}
+.discard {
+  width: min(440px, 94vw);
+  padding: 24px;
+}
+.discard h2 {
+  font-size: 32px;
+  max-width: none;
+  margin-bottom: 12px;
+}
+.discard .controls {
+  margin: 24px 0 0;
+}
+.discard button {
+  flex: auto;
+}
+.lightbox[open] {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  width: 96vw;
+  height: 96dvh;
+  max-width: 98vw;
+  max-height: 98dvh;
+  padding: 0;
+}
+.zoom-tools {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+}
+.zoom-tools button {
+  padding-inline: 12px;
+}
+.zoom-tools button:disabled {
+  cursor: default;
+}
+.zoom-tools button:last-child {
+  margin-left: auto;
+}
+.pan {
+  background: #09090a;
+  overflow: auto;
+  overscroll-behavior: contain;
+  outline-offset: -3px;
+}
+.pan img {
+  display: block;
+  object-fit: contain;
 }
 .workspace {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(310px, 34%);
   gap: 4%;
-  margin-top: 30px;
+  margin-top: 21px;
   align-items: start;
 }
 .viewer {
   min-width: 0;
 }
 .stage {
+  position: relative;
+  width: 100%;
+  border: 0;
+  padding: 0;
   display: grid;
   place-items: center;
   background: #0b0b0e;
+  min-height: 160px;
   border-radius: 14px;
   overflow: hidden;
 }
 .stage img {
   width: 100%;
-  height: clamp(300px, 53vh, 680px);
+  height: clamp(265px, 100vh - 355px, 620px);
   object-fit: contain;
 }
 .controls {
@@ -260,9 +389,6 @@ textarea {
 ::placeholder {
   color: #aaa4b3;
 }
-.actions .primary {
-  flex: 1;
-}
 [role="alert"] {
   color: #ffb4a4;
   margin: 10px 0;
@@ -276,7 +402,7 @@ textarea {
   overflow-wrap: anywhere;
 }
 .search {
-  width: min(440px, 75%);
+  flex: 1;
   position: relative;
 }
 .search svg {
@@ -286,11 +412,22 @@ textarea {
 .search input {
   padding-left: 48px;
 }
+.toolbar {
+  justify-content: flex-start;
+}
+.toolbar small {
+  margin-left: auto;
+}
+.no-results {
+  display: grid;
+  justify-items: center;
+  gap: 18px;
+}
 .grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(255px, 100%), 1fr));
   gap: 26px;
-  margin-top: 28px;
+  margin-top: 12px;
 }
 .grid button {
   padding: 0 0 16px;
@@ -363,7 +500,46 @@ textarea {
     padding-top: 22px;
   }
   .stage img {
-    height: 38vh;
+    height: clamp(200px, 34svh, 390px);
+  }
+  .editor {
+    margin-top: -16px;
+  }
+  .editor-row {
+    gap: 10px;
+    justify-content: space-between;
+  }
+  .editor-row h1 {
+    font-size: 25px;
+    border: 0;
+    padding: 0;
+  }
+  .editor-row .primary {
+    min-width: auto;
+    padding-inline: 12px;
+    min-height: 46px;
+  }
+  .editor-top {
+    padding-block: 8px;
+  }
+  .viewer .controls {
+    margin: 12px 0;
+  }
+  .toolbar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .toolbar .search {
+    grid-column: 1/-1;
+  }
+  .toolbar select {
+    width: 100%;
+    min-width: 0;
+    padding-inline: 8px;
+    font-size: 15px;
+  }
+  .toolbar small {
+    margin-left: 0;
   }
   .empty,
   .workspace {
@@ -371,6 +547,26 @@ textarea {
   }
 }
 @media (max-width: 540px) {
+  .editor-row h1 {
+    font-size: 20px;
+    margin-inline: auto;
+  }
+  .editor-row .primary {
+    margin-left: 0;
+  }
+  .editor-row .plain {
+    gap: 4px;
+  }
+  .workspace {
+    margin-top: 12px;
+  }
+  .sides button {
+    padding-inline: 10px;
+    gap: 5px;
+  }
+  .sides button[aria-pressed] {
+    min-width: 64px;
+  }
   .bar span {
     display: none;
   }
@@ -387,8 +583,29 @@ textarea {
   .controls select {
     max-width: 100%;
   }
+  .viewer .controls > :is(button, select) {
+    flex: auto;
+    font-size: 16px;
+  }
   .grid {
-    gap: 15px;
+    gap: 14px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    margin-top: 12px;
+  }
+  .grid button {
+    align-content: start;
+    gap: 5px;
+  }
+  .grid img {
+    aspect-ratio: 1.1;
+    margin-bottom: 6px;
+  }
+  .grid strong,
+  .grid small {
+    padding-inline: 11px;
+  }
+  .grid span {
+    margin-left: 0;
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -455,7 +672,12 @@ summary {
   font-weight: 600;
 }
 .export {
-  margin-top: 12px;
+  margin-top: 10px;
+  width: fit-content;
+}
+.export summary {
+  color: var(--muted);
+  font-size: 15px;
 }
 .export[open] > * + *,
 .people[open] > * + * {
@@ -507,5 +729,31 @@ summary {
   }
   .importer {
     gap: 14px;
+  }
+}
+@media (max-width: 420px) {
+  .editor-row h1 {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .sides button {
+    font-size: 15px;
+    padding-inline: 8px;
+  }
+  .sides > span {
+    font-size: 15px;
+    padding: 0;
+  }
+  .toolbar select {
+    font-size: 14px;
+  }
+}
+@media (min-width: 801px) and (min-height: 700px) {
+  .viewer {
+    position: sticky;
+    top: 106px;
   }
 }

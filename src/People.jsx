@@ -32,7 +32,7 @@ function Portrait({ src, box }) {
   return <canvas ref={ref} width="96" height="96" aria-hidden="true" />;
 }
 
-export function People({ print, faces, setFaces, run, busy }) {
+export function People({ print, faces, setFaces, onRename, run, busy }) {
   const [message, setMessage] = useState("");
   const src = "/api/prints/" + print.id + "/thumb";
   function detect() {
@@ -98,8 +98,10 @@ export function People({ print, faces, setFaces, run, busy }) {
       )}
       <small role="status">{message}</small>
       {faces?.map((face, i) => {
-        const update = (person) =>
+        const update = (person) => {
+          onRename();
           setFaces(faces.map((f, j) => (i === j ? { ...f, person } : f)));
+        };
         return (
           <div className="portrait" key={i}>
             <Portrait src={src} box={face.box} />

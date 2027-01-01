@@ -28,6 +28,7 @@ import { useAsyncAction } from "./useAsyncAction.js";
 import { openImage, api } from "./client.js";
 import { Import, Export } from "./Transfer.jsx";
 import { People } from "./People.jsx";
+import { PrintPreview } from "./PrintPreview.jsx";
 import "./style.css";
 
 const filePath = (p, kind) => "/api/prints/" + p.id + "/" + kind;
@@ -73,6 +74,7 @@ function Picker({ children, onFile, primary = false, disabled }) {
 
 function Editor({ print, ai, ollama, close, saved, moved }) {
   const [faces, setFaces] = useState(null);
+  const [namesEdited, setNamesEdited] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const [title, setTitle] = useState(print.title);
   const [taken, setTaken] = useState(print.taken || "");
@@ -88,13 +90,38 @@ function Editor({ print, ai, ollama, close, saved, moved }) {
   const [working, setWorking] = useState("");
   const { busy, error, run } = useAsyncAction();
   const isNew = !!print.file;
-  const thumb = usePreview(preview?.thumb),
+  const scanPreview = usePreview(preview?.scan),
     reverse = usePreview(back);
   const hasBack = !!back || print.hasBack;
   const edit = { corners: crop ? print.corners : fullFrame, turns, enhance };
   const h = useRef();
+  const discard = useRef();
+  const adjusted = crop || turns !== 0 || enhance !== "natural";
+  const dirty = !!(
+    back ||
+    adjusted ||
+    suggestion ||
+    namesEdited ||
+    title !== print.title ||
+    taken !== (print.taken || "") ||
+    notes !== (print.notes || "")
+  );
+  function leave() {
+    if (dirty) discard.current.showModal();
+    else close();
+  }
   useEffect(() => {
-    h.current.focus();
+    if (!dirty && !busy) return;
+    const warn = (event) => {
+      event.preventDefault();
+      event.returnValue = true;
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty, busy]);
+  useEffect(() => {
+    window.scrollTo(0, 0);
+    h.current.focus({ preventScroll: true });
   }, []);
   useEffect(() => {
     if (!isNew) return;
@@ -119,7 +146,7 @@ function Editor({ print, ai, ollama, close, saved, moved }) {
         ? reverse
         : filePath(print, "back")
       : isNew
-        ? thumb
+        ? scanPreview
         : filePath(print, "scan");
   function save(e) {
     e.preventDefault();
@@ -181,26 +208,62 @@ function Editor({ print, ai, ollama, close, saved, moved }) {
     });
   }
   return (
-    <form onSubmit={save}>
-      <button className="plain" type="button" disabled={busy} onClick={close}>
-        <ArrowLeft /> Archive
-      </button>
-      <h1 ref={h} tabIndex="-1">
-        {isNew ? "Add a print" : "Print details"}
-      </h1>
+    <form className="editor" onSubmit={save}>
+      <div className="editor-top">
+        <div className="editor-row">
+          <button
+            className="plain"
+            type="button"
+            disabled={busy}
+            onClick={leave}
+          >
+            <ArrowLeft /> Archive
+          </button>
+          <h1 ref={h} tabIndex="-1">
+            {isNew ? "Add a print" : "Print details"}
+          </h1>
+          <button
+            type="submit"
+            className="primary"
+            disabled={busy || notes.length > 8000 || (isNew && !preview)}
+          >
+            {busy && working === "save"
+              ? "Saving…"
+              : isNew
+                ? "Save print"
+                : "Save changes"}
+          </button>
+        </div>
+        {error && <p role="alert">{error}</p>}
+      </div>
+      <dialog className="discard" ref={discard} aria-labelledby="discard-title">
+        <h2 id="discard-title">Discard your changes?</h2>
+        <p>
+          {isNew
+            ? "This print has not been saved."
+            : "Your last saved version will stay in the archive."}
+        </p>
+        <div className="controls">
+          <button
+            className="primary"
+            type="button"
+            onClick={() => discard.current.close()}
+          >
+            Keep editing
+          </button>
+          <button type="button" onClick={close}>
+            Discard changes
+          </button>
+        </div>
+      </dialog>
       <div className="workspace">
         <section className="viewer" aria-label="Photo preview">
-          <div className="stage">
-            {src ? (
-              <img
-                src={src}
-                alt={side === "front" ? "Front of print" : "Back of print"}
-              />
-            ) : (
-              <span role="status">{fault || "Preparing preview…"}</span>
-            )}
-          </div>
-          <div className="controls">
+          <fieldset
+            className="sides"
+            aria-label="Sides of print"
+            disabled={busy}
+          >
+            {!hasBack && <span>Front of print</span>}
             {hasBack &&
               ["front", "back"].map((s) => (
                 <button
@@ -212,6 +275,25 @@ function Editor({ print, ai, ollama, close, saved, moved }) {
                   {s === "front" ? "Front" : "Back"}
                 </button>
               ))}
+            {!print.hasBack && (
+              <Picker
+                onFile={(file) => {
+                  setWorking("back");
+                  run(async () => {
+                    (await openImage(file)).close();
+                    setBack(file);
+                    setSide("back");
+                    setSuggestion("");
+                  });
+                }}
+              >
+                <ImagePlus />
+                {back ? "Replace back" : "Add back of print"}
+              </Picker>
+            )}
+          </fieldset>
+          <PrintPreview src={src} side={side} fault={fault} />
+          <div className="controls">
             {isNew && side === "front" && (
               <>
                 <button
@@ -285,34 +367,19 @@ function Editor({ print, ai, ollama, close, saved, moved }) {
           <label>
             Notes
             <textarea
-              rows={4}
+              rows={3}
               maxLength={8000}
               placeholder="Names, places and the story behind this print"
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
             />
           </label>
-          {!print.hasBack && (
-            <Picker
-              onFile={(file) => {
-                setWorking("back");
-                run(async () => {
-                  (await openImage(file)).close();
-                  setBack(file);
-                  setSide("back");
-                  setSuggestion("");
-                });
-              }}
-            >
-              <ImagePlus />
-              {back ? "Replace back" : "Add back of print"}
-            </Picker>
-          )}
           {!isNew && (
             <People
               print={print}
               faces={faces}
               setFaces={setFaces}
+              onRename={() => setNamesEdited(true)}
               run={run}
               busy={busy}
             />
@@ -367,23 +434,11 @@ function Editor({ print, ai, ollama, close, saved, moved }) {
           {notes.length > 8000 && (
             <p role="alert">Shorten your notes to 8,000 characters.</p>
           )}
-          {error && <p role="alert">{error}</p>}
-          <div className="actions">
-            <button
-              type="submit"
-              className="primary"
-              disabled={busy || notes.length > 8000 || (isNew && !preview)}
-            >
-              {busy && working === "save"
-                ? "Saving…"
-                : isNew
-                  ? "Save print"
-                  : "Save changes"}
-            </button>
-            <button type="button" onClick={close}>
+          {isNew && (
+            <button className="plain cancel" type="button" onClick={leave}>
               Cancel
             </button>
-          </div>
+          )}
           {!isNew &&
             (confirm ? (
               <section className="trash-confirm">
@@ -423,7 +478,7 @@ function Editor({ print, ai, ollama, close, saved, moved }) {
             ))}
           {isNew && (
             <small>
-              PixlBox keeps your original file alongside the edited scan.
+              PixlBox keeps your original alongside the edited scan.
             </small>
           )}
         </fieldset>
@@ -441,10 +496,12 @@ function App() {
       prints: c.prints.map((x) => (x.id === p.id ? p : x)),
     }));
     exit();
-    setQuery("");
+    clearFilters();
     setMessage(p.removed ? "Moved to Trash." : "Print restored.");
     setTrash(false);
   };
+  const [filter, setFilter] = useState("all");
+  const [sort, setSort] = useState("recent");
   const [catalog, setCatalog] = useState(null),
     [print, setPrint] = useState(null);
   const [query, setQuery] = useState(""),
@@ -475,18 +532,32 @@ function App() {
   }
   const active = catalog?.prints.filter((p) => !p.removed) || [];
   const removed = catalog?.prints.filter((p) => p.removed) || [];
-  const visible = (trash ? removed : active).filter((p) =>
-    query
-      .toLowerCase()
-      .trim()
-      .split(/\s+/)
-      .every((word) =>
-        [p.title, p.taken, p.notes, p.people || ""]
-          .join(" ")
-          .toLowerCase()
-          .includes(word),
-      ),
+  const visible = (trash ? removed : active).filter(
+    (p) =>
+      (trash ||
+        filter === "all" ||
+        (filter === "paired" && p.hasBack) ||
+        (filter === "front" && !p.hasBack) ||
+        (filter === "undated" && !p.taken?.trim())) &&
+      query
+        .toLowerCase()
+        .trim()
+        .split(/\s+/)
+        .every((word) =>
+          [p.title, p.taken, p.notes, p.people || ""]
+            .join(" ")
+            .toLowerCase()
+            .includes(word),
+        ),
   );
+  if (sort === "title")
+    visible.sort((a, b) =>
+      a.title.localeCompare(b.title, undefined, { numeric: true }),
+    );
+  const clearFilters = () => {
+    setQuery("");
+    setFilter("all");
+  };
   const exit = () => {
     setPrint(null);
     setMessage("");
@@ -509,7 +580,7 @@ function App() {
             close={() => {
               setImporting(false);
               setCatalog(null);
-              setQuery("");
+              clearFilters();
               setMessage("");
               load();
             }}
@@ -529,7 +600,7 @@ function App() {
                   : catalog.prints.map((x) => (x.id === p.id ? p : x)),
               });
               exit();
-              setQuery("");
+              if (print.file) clearFilters();
               setMessage("Saved “" + p.title + "” locally.");
             }}
           />
@@ -551,7 +622,7 @@ function App() {
                         disabled={busy}
                         onClick={() => {
                           setTrash(!trash);
-                          setQuery("");
+                          clearFilters();
                           setMessage("");
                         }}
                       >
@@ -603,8 +674,8 @@ function App() {
                     <div className="intro">
                       <h2>Keep both sides of the story.</h2>
                       <p>
-                        Choose a photo, add the handwriting on the back and save
-                        both sides on this computer.
+                        Start with a photo or scan of the front. Add the back if
+                        you have it. Both sides stay on this computer.
                       </p>
                       <Picker
                         primary
@@ -643,15 +714,39 @@ function App() {
                           aria-label="Search archive"
                           value={query}
                           onChange={(e) => setQuery(e.target.value)}
-                          placeholder="Search the archive"
+                          placeholder="Search names, dates or notes"
                         />
                       </label>
-                      <small>
+                      {!trash && (
+                        <>
+                          <select
+                            aria-label="Filter prints"
+                            value={filter}
+                            onChange={(e) => setFilter(e.target.value)}
+                          >
+                            <option value="all">All prints</option>
+                            <option value="paired">Front and back</option>
+                            <option value="front">Front only</option>
+                            <option value="undated">Missing date</option>
+                          </select>
+                          <select
+                            aria-label="Sort prints"
+                            value={sort}
+                            onChange={(e) => setSort(e.target.value)}
+                          >
+                            <option value="recent">Newest added</option>
+                            <option value="title">Title A–Z</option>
+                          </select>
+                        </>
+                      )}
+                      <small role="status">
                         {visible.length}{" "}
                         {visible.length === 1 ? "print" : "prints"}
                       </small>
                     </div>
-                    {!trash && <Export prints={visible} />}
+                    {!trash && visible.length > 0 && (
+                      <Export prints={visible} />
+                    )}
                     <section className="grid" aria-label="Prints">
                       {visible.map((p) => (
                         <button
@@ -690,7 +785,12 @@ function App() {
                         </button>
                       ))}
                     </section>
-                    {!visible.length && <p>No prints match your search.</p>}
+                    {!visible.length && (
+                      <div className="no-results">
+                        <p>No prints match your search.</p>
+                        <button onClick={clearFilters}>Clear filters</button>
+                      </div>
+                    )}
                   </>
                 )}
                 {busy && (
