@@ -345,8 +345,10 @@ export function archive({
             res,
             403,
             "Open PixlBox yourself",
-            "For your privacy, links on websites cannot open your archive. Open PixlBox from the Start menu or its tray icon" +
-              (local ? `, or type http://${host} into the address bar.` : "."),
+            "For your privacy, links on websites cannot open your archive. On Windows, open PixlBox from the Start menu or its tray icon. With Node or Docker, " +
+              (local
+                ? `type http://${host} into the address bar.`
+                : "open its 127.0.0.1 address on the computer where it runs."),
           );
         check(false, "Open PixlBox locally.", 403);
       }

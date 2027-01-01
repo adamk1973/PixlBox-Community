@@ -60,10 +60,14 @@ export function accessLock(access) {
       notice(
         res,
         401,
-        "Open PixlBox from its tray icon or Start menu",
-        "This keeps your archive private from other people and programs on this PC.",
+        "Open PixlBox again",
+        "On Windows, use the PixlBox tray icon or Start menu. With Node or Docker, add /open?key= and your PIXLBOX_ACCESS value to this address. This keeps your archive private from other people and programs on this computer.",
       );
-    else json({ error: "Open PixlBox from its tray icon or Start menu." }, 401);
+    else
+      json(
+        { error: "This page is locked. Open PixlBox again, then retry." },
+        401,
+      );
     return true;
   };
 }

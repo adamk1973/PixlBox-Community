@@ -53,12 +53,12 @@ test("a locked archive answers only the browser that used the private link", asy
   const page = await get(port, "/");
   assert.equal(page.status, 401);
   assert.match(page.headers["content-type"], /^text\/html/);
-  assert.match(page.text, /tray icon or Start menu/);
+  assert.match(page.text, /tray icon or Start menu.*Node or Docker/);
   assert.doesNotMatch(page.text, /<script|assets/);
   for (const path of ["/api/prints", "/api/people", "/api/phone/networks"]) {
     const reply = await get(port, path);
     assert.equal(reply.status, 401);
-    assert.match(JSON.parse(reply.text).error, /tray icon or Start menu/);
+    assert.match(JSON.parse(reply.text).error, /Open PixlBox again/);
   }
   const save = { "X-PixlBox": "1" };
   assert.equal((await get(port, "/api/backup", save, "POST")).status, 401);
@@ -117,6 +117,7 @@ test("a link on a website gets a page in plain words, other requests stay refuse
   assert.match(page.headers["content-type"], /^text\/html/);
   assert.match(page.headers["content-security-policy"], /^default-src 'none'/);
   assert.match(page.headers["content-security-policy"], /frame-ancestors/);
+  assert.match(page.text, /Start menu or its tray icon\. With Node or Docker/);
   assert.ok(page.text.includes(`type http://127.0.0.1:${port} into`));
   assert.doesNotMatch(page.text, /<script|href|assets/);
   const rebound = await get(port, "/", { ...link, Host: "evil.example<b>" });

@@ -20,7 +20,7 @@ test("the private link unlocks one browser, and websites cannot open the archive
   }).listen(0, "localhost");
   await Promise.all([once(server, "listening"), once(website, "listening")]);
   const base = "http://127.0.0.1:" + server.address().port + "/";
-  const locked = page.getByRole("heading", { name: /tray icon or Start menu/ });
+  const locked = page.getByRole("heading", { name: "Open PixlBox again" });
   const other = await browser.newContext();
   try {
     await page.goto(base);
@@ -41,10 +41,24 @@ test("the private link unlocks one browser, and websites cannot open the archive
       page.getByRole("heading", { name: "Open PixlBox yourself" }),
     ).toBeVisible();
     await expect(page.getByText(base.slice(0, -1))).toBeVisible();
+    // PixlBox was restarted with another key while a draft was open.
+    await page.goto(base);
+    await page.getByRole("button", { name: "Try a sample print" }).click();
+    await page.getByLabel("Title").fill("Draft");
+    await page.context().clearCookies();
+    await page.getByRole("button", { name: "Save print" }).click();
+    await expect(page.getByRole("alert")).toHaveText(
+      "Your changes are still here. Open PixlBox again, then choose Save.",
+    );
+    const again = await page.context().newPage();
+    await again.goto(base + "open?key=" + access);
+    await again.close();
+    await page.getByRole("button", { name: "Save print" }).click();
+    await expect(page.getByText("Saved “Draft” locally.")).toBeVisible();
     const stranger = await other.newPage();
     await stranger.goto(base);
     await expect(
-      stranger.getByRole("heading", { name: /tray icon or Start menu/ }),
+      stranger.getByRole("heading", { name: "Open PixlBox again" }),
     ).toBeVisible();
   } finally {
     await other.close();
