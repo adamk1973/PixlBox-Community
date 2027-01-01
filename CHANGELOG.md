@@ -2,6 +2,26 @@
 
 Notable changes to PixlBox Community Edition. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions are early alphas, so keep separate copies of your original photographs.
 
+## [0.1.0-alpha.4] - 2027-01-01
+
+Scan paper photos with your phone and keep the digital copies on your own computer for free. No account or cloud storage is required.
+
+### What's new
+
+- Includes the alpha.3 fix for reopening unchanged photos in Edge. Editing still asks before replacing a scan when PixlBox cannot confirm its edit history.
+- Updates the ZIP export library, icons and bundled fonts. The archive format is unchanged from alpha.3.
+- Docker now uses Node.js 26 on x86-64 and ARM64. The Windows installer still includes Node.js 24. Phone scanning works with Windows and the portable Node ZIP. Docker uses files you import from your computer.
+
+### Scanning your first print
+
+On Windows, open PixlBox Community and select **Scan with phone**. If you have saved prints, look under **Add prints**. Choose **Show QR code** and scan it with a phone on the same private home network. Photograph the front and optionally the back. Check the crop on your PC and choose **Save & next**.
+
+### Before updating
+
+Back up your archive and close the old app. If you are upgrading from alpha.1, allow free space equal to the size of your archive for a checked copy. The earlier file stays under **Restore points**. Open the Windows app from Start or the tray icon, since the private link changes at startup.
+
+Use the phone page only on trusted private Wi-Fi. It runs over local HTTP. See the [setup guide](README.md) and [phone scanning precautions](SECURITY.md#phone-scanning).
+
 ## [0.1.0-alpha.3] - 2027-01-01
 
 Scan paper photos with your phone and save them on your PC for free. Open PixlBox Community on Windows, choose **Scan with phone**, then **Show QR code**. Use your phone's camera to scan the code on the same private home Wi-Fi. Photograph the front and, if you like, the handwriting on the back. Review the scans on your PC and choose **Save & next**. No Cloud account is required.
@@ -77,6 +97,7 @@ Scan paper photos with your phone and save them on your PC for free. Open PixlBo
 - Optional handwriting transcription with a local Ollama model or your own OpenAI key.
 - Node ZIP, unsigned Windows installer and x86-64 container image.
 
+[0.1.0-alpha.4]: https://github.com/adamk1973/PixlBox-Community/releases/tag/v0.1.0-alpha.4
 [0.1.0-alpha.3]: https://github.com/adamk1973/PixlBox-Community/releases/tag/v0.1.0-alpha.3
 [0.1.0-alpha.2]: https://github.com/adamk1973/PixlBox-Community/releases/tag/v0.1.0-alpha.2
 [0.1.0-alpha.1]: https://github.com/adamk1973/PixlBox-Community/releases/tag/v0.1.0-alpha.1

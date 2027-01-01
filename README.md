@@ -37,15 +37,15 @@ Open **PixlBox Community** from Start and choose **Try a sample print**. Your br
 
 ### Docker (Linux)
 
-The command below is for alpha.3. Until it is published, use the image version listed in the [available releases](https://github.com/adamk1973/PixlBox-Community/releases). The image supports x86-64 and ARM64.
+The command below is for alpha.4. Until it is published, use the image version listed in the [available releases](https://github.com/adamk1973/PixlBox-Community/releases). The image supports x86-64 and ARM64.
 
 ```sh
-docker run -d --name pixlbox --restart unless-stopped --read-only --cap-drop ALL -p 127.0.0.1:4377:4377 -v pixlbox-data:/data ghcr.io/adamk1973/pixlbox-community:0.1.0-alpha.3
+docker run -d --name pixlbox --restart unless-stopped --read-only --cap-drop ALL -p 127.0.0.1:4377:4377 -v pixlbox-data:/data ghcr.io/adamk1973/pixlbox-community:0.1.0-alpha.4
 ```
 
 Open [the local archive](http://127.0.0.1:4377) on the Docker host. Use `docker stop pixlbox` and `docker start pixlbox` to stop and restart. Keep the named volume `pixlbox-data` and back it up while stopped. Leave the loopback address in place. Anyone who can use this computer can open the archive. To require a private link, see `PIXLBOX_ACCESS` in [Security and privacy](SECURITY.md).
 
-For an offline transfer to an x86-64 computer, download the [image archive](https://github.com/adamk1973/PixlBox-Community/releases), check its SHA-256 and run `docker load -i PixlBox-Community-0.1.0-alpha.3-linux-amd64.tar.gz` before the command above.
+For an offline transfer to an x86-64 computer, download the [image archive](https://github.com/adamk1973/PixlBox-Community/releases), check its SHA-256 and run `docker load -i PixlBox-Community-0.1.0-alpha.4-linux-amd64.tar.gz` before the command above.
 
 ### Portable ZIP with Node.js
 

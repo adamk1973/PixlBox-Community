@@ -53,3 +53,20 @@ test("staging a draft leaves the tag and registry unpublished", async () => {
   assert.match(publish, /\.head_sha == \$sha/);
   assert.match(publish, /--preserve-digests/);
 });
+
+test("the distributed font, icon and ZIP notices match the installed packages", async () => {
+  const notices = await read("public/DEPENDENCY-LICENSES.txt");
+  const normalize = text => text.replace(/\s+/g, " ").trim();
+  for (const name of [
+    "@fontsource-variable/dm-sans",
+    "@fontsource/dm-serif-text",
+    "lucide-react",
+    "@zip.js/zip.js",
+  ]) {
+    const folder = "node_modules/" + name;
+    const { version } = JSON.parse(await read(folder + "/package.json"));
+    const license = await read(folder + "/LICENSE");
+    const block = "---- " + name + " " + version + " ----\n" + license;
+    assert.ok(normalize(notices).includes(normalize(block)), name);
+  }
+});

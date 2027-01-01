@@ -8,7 +8,7 @@ Node and Docker start without this lock, so anyone who can reach the local servi
 
 ```sh
 export PIXLBOX_ACCESS="$(openssl rand -hex 32)"
-docker run -d --name pixlbox --restart unless-stopped --read-only --cap-drop ALL -p 127.0.0.1:4377:4377 -v pixlbox-data:/data -e PIXLBOX_ACCESS ghcr.io/adamk1973/pixlbox-community:0.1.0-alpha.3
+docker run -d --name pixlbox --restart unless-stopped --read-only --cap-drop ALL -p 127.0.0.1:4377:4377 -v pixlbox-data:/data -e PIXLBOX_ACCESS ghcr.io/adamk1973/pixlbox-community:0.1.0-alpha.4
 echo "http://127.0.0.1:4377/open?key=$PIXLBOX_ACCESS"
 ```
 
