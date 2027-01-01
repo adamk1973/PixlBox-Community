@@ -32,9 +32,21 @@ const row = (original = photo) => ({
   scan: photo,
   thumb: photo,
 });
+// Node runs these in the order they were added, but Windows cannot remove a
+// folder while a server still has files open in it. Undo the last step first.
+const steps = new WeakMap();
+function afterwards(t, work) {
+  if (!steps.has(t)) {
+    steps.set(t, []);
+    t.after(async () => {
+      for (const step of steps.get(t).reverse()) await step();
+    });
+  }
+  steps.get(t).push(work);
+}
 function folder(t) {
   const directory = mkdtempSync(join(tmpdir(), "pixlbox-startup-"));
-  t.after(() =>
+  afterwards(t, () =>
     rmSync(directory, { recursive: true, force: true, maxRetries: 8 }),
   );
   return directory;
@@ -48,7 +60,8 @@ function fill(directory, rows) {
 async function serve(t, directory) {
   const server = archive({ directory }).listen(0, "127.0.0.1");
   await once(server, "listening");
-  t.after(
+  afterwards(
+    t,
     () =>
       new Promise((resolve) => {
         server.close(resolve);
@@ -86,7 +99,7 @@ test("one archive opens in one process, and a killed one leaves nothing in the w
     env: { ...env, PORT: await port() },
     stdio: ["ignore", "pipe", "inherit"],
   });
-  t.after(() => first.kill("SIGKILL"));
+  afterwards(t, () => first.kill("SIGKILL"));
   await once(first.stdout, "data");
   const other = { env: { ...env, PORT: await port() }, timeout: 20_000 };
   const { code, text } = await new Promise((resolve) =>
@@ -240,7 +253,7 @@ test("restore points on another drive are explained before anything changes", as
     return t.skip("needs a second drive");
   const directory = folder(t);
   const elsewhere = mkdtempSync(join(shared, "pixlbox-"));
-  t.after(() => rmSync(elsewhere, { recursive: true, force: true }));
+  afterwards(t, () => rmSync(elsewhere, { recursive: true, force: true }));
   fill(directory, [row()]);
   symlinkSync(elsewhere, join(directory, "Restore points"));
   const { post, catalog } = await serve(t, directory);
