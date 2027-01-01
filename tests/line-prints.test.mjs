@@ -43,3 +43,36 @@ for (const [label, prints, seam] of [
     }));
   });
 }
+
+// Glossy wood with strong grain, a lamp reflection along one side and a busy
+// picture that runs to the edge of slightly curled paper.
+test("finds a borderless, detailed print on grained wood with lamp glare", () => {
+  const w = 640, h = 420, rgba = new Uint8ClampedArray(4 * w * h);
+  const q = [[70, 40], [520, 34], [530, 366], [60, 372]];
+  const noise = (x, y) => {
+    const v = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453;
+    return v - Math.floor(v);
+  };
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const t = (x - 60) / 470;
+      const top = 40 - 6 * t - 4 * Math.sin(Math.PI * t);
+      const bottom = 372 - 6 * t + 4 * Math.sin(Math.PI * t);
+      const left = 70 - 10 * (y - 40) / 332, right = 520 + 10 * (y - 34) / 332;
+      let color;
+      if (x >= left && x <= right && y >= top && y <= bottom) {
+        const patch = 150 * noise(Math.floor(x / 5), Math.floor(y / 5));
+        color = [40 + patch, 62 + patch, 78 + patch];
+      } else {
+        const grain = 16 * Math.sin(y / 2.5 + 2 * Math.sin(x / 90));
+        const glare = 130 * Math.exp(-(((x - 300) / 90) ** 2) - ((y - 400) / 22) ** 2) * (0.5 + noise(x >> 2, y >> 2));
+        color = [152 + grain + glare, 68 + grain + glare, 24 + grain / 2 + glare];
+      }
+      rgba.set([...color, 255], 4 * (y * w + x));
+    }
+  }
+  const [quad] = findLinePrints(rgba, w, h, true);
+  assert.ok(quad);
+  quad.forEach(([x, y], i) =>
+    assert.ok(Math.hypot(x * (w - 1) - q[i][0], y * (h - 1) - q[i][1]) < 7));
+});

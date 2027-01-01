@@ -98,8 +98,9 @@ export function detectPrints(bitmap, largestOnly = false) {
 export function detectPrint(bitmap) {
   const c = scaled(bitmap, 384);
   const pixels = c.getContext("2d").getImageData(0, 0, c.width, c.height).data;
-  const corners = findPrintCorners(pixels, c.width, c.height);
-  if (!validQuad(corners)) return detectPrints(bitmap, true)[0] ?? fullFrame;
+  const outline = findPrintCorners(pixels, c.width, c.height);
+  const corners = validQuad(outline) ? outline : detectPrints(bitmap, true)[0];
+  if (!corners) return fullFrame;
   const still = scaled(bitmap, 1024);
   const detail = still
     .getContext("2d")

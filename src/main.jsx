@@ -34,6 +34,7 @@ import { Enhance } from "./Enhance.jsx";
 import { hasAdjustments } from "./adjustments.js";
 import { useAsyncAction } from "./useAsyncAction.js";
 import { preparePrint, openImage, api } from "./client.js";
+import { turnUpright } from "./upright.js";
 import { Import, Export } from "./Transfer.jsx";
 import { People } from "./People.jsx";
 import { PrintPreview } from "./PrintPreview.jsx";
@@ -100,7 +101,7 @@ function Editor({ print, ai, ollama, close, saved, moved, session, editCopy }) {
     automatic && canAutoCrop(print.corners) ? print.corners : fullFrame,
   );
   const [triedCrop, setTriedCrop] = useState(automatic);
-  const [turns, setTurns] = useState(0);
+  const [turns, setTurns] = useState(print.turns || 0);
   const [enhance, setEnhance] = useState(automatic ? "light" : "natural");
   const [adjustments, setAdjustments] = useState({});
   const [alternate, setAlternate] = useState(false);
@@ -237,7 +238,7 @@ function Editor({ print, ai, ollama, close, saved, moved, session, editCopy }) {
         );
       if (back) data.set("back", back);
       if (print.transfer) data.set("phoneTransfer", print.transfer);
-      saved(await api("prints", data), alternate, carry);
+      saved(await api("prints", data), alternate, carry, turns);
     });
   }
   function copyOriginal() {
@@ -250,10 +251,8 @@ function Editor({ print, ai, ollama, close, saved, moved, session, editCopy }) {
         return response.blob();
       }
       const front = await read("original");
-      const copy = await preparePrint(
-        front,
-        title.slice(0, 153) + " (copy)",
-        taken,
+      const copy = await turnUpright(
+        await preparePrint(front, title.slice(0, 153) + " (copy)", taken),
       );
       const receivedBack = print.hasBack ? await read("back") : null;
       if (receivedBack) (await openImage(receivedBack)).close();
@@ -482,6 +481,11 @@ function Editor({ print, ai, ollama, close, saved, moved, session, editCopy }) {
                   ? "Auto crop applied"
                   : "Custom crop applied"
                 : "Full photo"}
+              {!!turns &&
+                turns === print.turns &&
+                (print.turnedBy === "last"
+                  ? " · Turned like your last print"
+                  : " · Turned upright")}
               {enhance === "light" && " · Light enhancement applied"}
               {enhance === "restore" && " · Colors restored"}
               {enhance === "color-negative" && " · Color negative"}

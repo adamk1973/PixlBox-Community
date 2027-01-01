@@ -645,8 +645,14 @@ test("scan a stack on the phone first, then review it on the PC in order", async
       await page.screenshot({ path: info.outputPath("review-queue.png") });
       const title = page.getByLabel("Title", { exact: true });
       await title.fill("First");
+      // A print shot the same way follows the last turn until it is changed.
+      await expect(page.getByText(/Turned/)).toHaveCount(0);
+      await click(page, "Rotate");
       await click(page, "Save & next");
       await expect(title).toHaveValue(/Print 2/);
+      await expect(page.getByText(/Turned like your last print/)).toBeVisible();
+      for (let n = 0; n < 3; n++) await click(page, "Rotate");
+      await expect(page.getByText(/Turned/)).toHaveCount(0);
       await expect(phone.getByText("1 saved on your PC")).toBeVisible();
       // Leaving early asks first and keeps the draft on screen.
       await click(page, "Finish session");

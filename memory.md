@@ -83,3 +83,9 @@ Listing a 2,000-print, 13.5 GB test archive took 7 to 10 seconds because image b
 The phone can send up to 25 prints ahead of the PC review. Activity extends the session. Startup removes private .snapshot- folders left by a crash. Import pairs Epson FastFoto original, _a and _b files. A wrong back can be replaced. Fronts without a back no longer show a stray 0.
 
 Still open: physical phones and a real FastFoto folder, the packages workflow still publishes a fixed 0.1.0-alpha.1 image tag and must change before the next release, and refresh the Store and README images.
+
+## 2027-01-01 | First real phone scans
+
+The owner sent five prints in a row from a real phone. The queue worked. Three missed auto crop on a glossy wood table. Two were reproduced: every edge was found, but the texture rule rejected detailed pictures beside wood grain and curled paper failed the straight-edge check. Both now crop, along with the two that already worked. Sideways prints now turn upright from a clear face or follow the last saved turn.
+
+Known limits: checked cloth can still give a wrong crop, very strong grain and prints under about 15 percent of the frame are not cropped, and profiles or rooms without faces need one manual turn.

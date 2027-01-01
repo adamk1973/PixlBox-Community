@@ -123,31 +123,88 @@ function intersection(a, b) {
   return [(a.rho * b.y - b.rho * a.y) / det, (a.x * b.rho - b.x * a.rho) / det];
 }
 
-function supported(a, b, support, w, h) {
-  const dx = b[0] - a[0], dy = b[1] - a[1];
+// Compare the strips on either side of an edge. `steady` is how evenly the
+// outside keeps its color, as a table does. `clear` is how much of the side has
+// a visible step. `agree` is low when light and dark swap along the way, as on
+// checked cloth.
+function compareSides(a, b, rgba, w, h) {
+  const dx = b[0] - a[0], dy = b[1] - a[1], length = Math.hypot(dx, dy);
+  const nx = dy / length, ny = -dx / length;
+  function color(t, from, to) {
+    const sum = [0, 0, 0];
+    let n = 0;
+    for (let d = from; d !== to; d += Math.sign(to - from)) {
+      const x = Math.round(a[0] + dx * t + nx * d), y = Math.round(a[1] + dy * t + ny * d);
+      if (x < 0 || y < 0 || x >= w || y >= h) continue;
+      const p = 4 * (y * w + x);
+      for (let c = 0; c < 3; c++) sum[c] += rgba[p + c];
+      n++;
+    }
+    return n > 2 ? sum.map(v => v / n) : null;
+  }
+  const difference = (p, q) => Math.max(...p.map((v, c) => Math.abs(v - q[c])));
+  const outer = [], steps = [], mean = [0, 0, 0];
+  for (let i = 0; i < 48; i++) {
+    const t = (i + 0.5) / 48, outside = color(t, 4, 10), inside = color(t, -4, -10);
+    if (!outside || !inside) continue;
+    outer.push(outside);
+    steps.push(difference(outside, inside));
+    for (let c = 0; c < 3; c++) mean[c] += outside[c] - inside[c];
+  }
+  const n = outer.length;
+  if (n < 36) return { steady: 0, clear: 0, agree: 1 };
+  return {
+    // Lamps and lens tint change a surface slowly, so compare near neighbors.
+    steady: outer.filter((v, i) => i < 3 || difference(v, outer[i - 3]) < 26).length / n,
+    clear: steps.filter(v => v > 24).length / n,
+    agree: Math.max(...mean.map(Math.abs)) / Math.max(1, steps.reduce((x, y) => x + y)),
+  };
+}
+
+// Grade 2 is a convincing paper edge, 1 is plausible beside three convincing
+// ones, for example where lamp glare breaks up the table, and 0 is not an edge.
+function sideScore(a, b, support, rgba, w, h) {
+  const dx = b[0] - a[0], dy = b[1] - a[1], length = Math.hypot(dx, dy);
   const angle = (Math.round(Math.atan2(dx, -dy) / (22.5 * radians)) + 16) % 8;
   const bits = (1 << angle) | (1 << ((angle + 7) % 8)) | (1 << ((angle + 1) % 8));
-  const offset = 5 / Math.hypot(dx, dy);
-  const ox = Math.round(-dy * offset), oy = Math.round(dx * offset);
-  const edgeAt = (x, y) => x >= 0 && y >= 0 && x < w && y < h && (support[y * w + x] & bits);
-  let total = 0, first = 0, last = 0, gap = 0, outside = 0, inside = 0;
-  for (let i = 0; i < 48; i++) {
-    const t = (i + 0.5) / 48;
-    const x = Math.min(w - 1, Math.max(0, Math.round(a[0] + dx * t)));
-    const y = Math.min(h - 1, Math.max(0, Math.round(a[1] + dy * t)));
-    if (edgeAt(x + ox, y + oy)) outside++;
-    if (edgeAt(x - ox, y - oy)) inside++;
-    if (support[y * w + x] & bits) {
-      total++;
-      if (i < 8) first++;
-      if (i >= 40) last++;
-      gap = 0;
-    } else if (++gap > 7) return false;
+  const edgeAt = (t, offset) => {
+    const ox = Math.round(-dy / length * offset), oy = Math.round(dx / length * offset);
+    const x = Math.min(w - 1, Math.max(0, Math.round(a[0] + dx * t))) + ox;
+    const y = Math.min(h - 1, Math.max(0, Math.round(a[1] + dy * t))) + oy;
+    return x >= 0 && y >= 0 && x < w && y < h && !!(support[y * w + x] & bits);
+  };
+  // Follow the side, letting the edge wander by up to `bow` pixels.
+  function follow(bow) {
+    let total = 0, first = 0, last = 0, gap = 0;
+    for (let i = 0; i < 48; i++) {
+      let found = false;
+      for (let d = 0; d <= bow && !found; d++)
+        found = edgeAt((i + 0.5) / 48, d) || edgeAt((i + 0.5) / 48, -d);
+      if (found) {
+        total++;
+        if (i < 8) first++;
+        if (i >= 40) last++;
+        gap = 0;
+      } else if (++gap > 7) return 0;
+    }
+    return 0.5 * total / 48 + 0.5 * Math.min(first, last) / 8 >= 0.76 ? total : 0;
   }
-  // Uniformly busy texture can support almost any rectangle. A paper edge
-  // must stand out from at least one neighboring strip.
-  return total - Math.min(inside, outside) >= 7 &&
-    0.5 * total / 48 + 0.5 * Math.min(first, last) / 8 >= 0.76;
+  const { steady, clear, agree } = compareSides(a, b, rgba, w, h);
+  const surface = steady >= 0.85 && clear >= 0.7;
+  const total = follow(0);
+  if (total && (surface || agree >= 0.2)) {
+    let outside = 0, inside = 0;
+    for (let i = 0; i < 48; i++) {
+      if (edgeAt((i + 0.5) / 48, 5)) outside++;
+      if (edgeAt((i + 0.5) / 48, -5)) inside++;
+    }
+    // Uniformly busy texture can support almost any rectangle. A paper edge
+    // must stand out from at least one neighboring strip.
+    if (total - Math.min(inside, outside) >= 7) return { grade: 2, clear };
+  }
+  // Curled paper and lens distortion bend long sides slightly.
+  if (clear < 0.7 || agree < 0.2 || !follow(3)) return { grade: 0 };
+  return { grade: surface ? 2 : 1, clear };
 }
 
 function orderedCorners(q, w, h) {
@@ -203,12 +260,21 @@ export function findLinePrints(rgba, w, h, largestOnly = false) {
       const sides = q.map((p, k) => Math.hypot(p[0] - q[(k+1)%4][0], p[1] - q[(k+1)%4][1]));
       if (Math.max(...sides) > 3 * Math.min(...sides)) continue;
       const area = Math.abs(q.reduce((sum, p, k) => sum + p[0] * q[(k+1)%4][1] - p[1] * q[(k+1)%4][0], 0)) / (2 * w * h);
-      if (area < 0.03 || area > 0.9 || !q.every((p, k) => supported(p, q[(k+1)%4], support, w, h))) continue;
+      if (area < 0.03 || area > 0.9) continue;
+      // Clockwise on screen, so each side's normal points off the print.
+      if (q.reduce((sum, p, k) => sum + p[0] * q[(k+1)%4][1] - p[1] * q[(k+1)%4][0], 0) < 0) q.reverse();
+      let weak = 0, contrast = 0;
+      if (!q.every((p, k) => {
+        const { grade, clear } = sideScore(p, q[(k+1)%4], support, rgba, w, h);
+        contrast += clear / 4;
+        return grade === 2 || (grade === 1 && ++weak === 1);
+      })) continue;
       const quad = orderedCorners(q, w, h);
-      if (quad) candidates.push({ area, quad });
+      // A grain line just outside the paper has table on both sides.
+      if (quad) candidates.push({ score: area * (0.4 + contrast), quad });
     }
   }
-  candidates.sort((a, b) => b.area - a.area);
+  candidates.sort((a, b) => b.score - a.score);
   if (largestOnly) return candidates.length ? [candidates[0].quad] : [];
   const result = [];
   for (const { quad } of candidates)

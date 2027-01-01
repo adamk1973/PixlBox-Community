@@ -143,3 +143,11 @@
 **Why** — Waiting for a review after every photo sends people back and forth between a shoebox and the PC.
 
 **Alternatives considered** — Saving phone scans without review gives up the crop and title check. Writing waiting photos to disk leaves private files behind after a crash. The phone keeps its own copy until the PC confirms the save.
+
+## 2027-01-01 | Turn phone prints upright
+
+**What** — Turn a print when the bundled detector finds a clear face. Otherwise repeat the last saved turn for the same capture and print shape.
+
+**Why** — People photograph a whole stack the same way, and turning every print by hand undoes the time saved by scanning ahead.
+
+**Alternatives considered** — Camera orientation data does not describe how a print lies on a table. A larger scene model would add a big download. Repeating the last turn without checking the layout would turn mixed stacks wrongly.

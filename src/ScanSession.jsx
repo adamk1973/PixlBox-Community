@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import { api, openImage, preparePrint } from "./client.js";
+import { layoutOf, turnUpright, warmUpright } from "./upright.js";
 import { useAsyncAction } from "./useAsyncAction.js";
 import "./session.css";
 
@@ -58,6 +59,7 @@ export function ScanSession({ initial, close, saved, Editor, catalog }) {
   const pending = status?.pending;
   const waiting = status?.waiting || 0;
   const leaving = useRef();
+  const lastTurn = useRef(null);
   const selected = net?.networks.find((n) => n.address === address);
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -116,6 +118,9 @@ export function ScanSession({ initial, close, saved, Editor, catalog }) {
       stop();
     };
   }, [link]);
+  useEffect(() => {
+    if (link) void warmUpright();
+  }, [link]);
   // Sleep would close the receiver while someone is away scanning a stack.
   useEffect(() => {
     if (!link || !navigator.wakeLock) return;
@@ -158,7 +163,8 @@ export function ScanSession({ initial, close, saved, Editor, catalog }) {
         const name = phone
           ? "Print " + (count + 1) + " · " + new Date().toLocaleDateString()
           : undefined;
-        const print = await preparePrint(front, name, sharedDate);
+        let print = await preparePrint(front, name, sharedDate);
+        if (phone) print = await turnUpright(print, lastTurn.current);
         setDraft({ ...print, receivedBack: back, transfer: pending });
       } catch (e) {
         setFailed(true);
@@ -249,7 +255,8 @@ export function ScanSession({ initial, close, saved, Editor, catalog }) {
             phone,
             finish,
           }}
-          saved={(p, finish, carry) => {
+          saved={(p, finish, carry, turns) => {
+            lastTurn.current = { layout: layoutOf(draft), turns };
             saved(p);
             setCount((n) => n + 1);
             setSharedDate(carry ? p.taken : "");

@@ -53,6 +53,38 @@ export async function detectFaces(image, loadDetail) {
   return faces;
 }
 
+// Find the quarter turn that puts faces upright, or null when no turn stands
+// out. This only locates faces. It compares nobody and keeps nothing.
+export async function uprightTurns(image) {
+  const api = await loadRuntime();
+  await api.tf.ready();
+  const net = api.nets.tinyFaceDetector;
+  if (!net.isLoaded) await net.loadFromUri(new URL('./', import.meta.url).href);
+  const options = new api.TinyFaceDetectorOptions({inputSize: 416, scoreThreshold: 0.3});
+  const {width, height} = image;
+  const canvas = document.createElement("canvas");
+  const scores = [];
+  try {
+    for (let turns = 0; turns < 4; turns++) {
+      canvas.width = turns % 2 ? height : width;
+      canvas.height = turns % 2 ? width : height;
+      const ctx = canvas.getContext("2d");
+      ctx.translate(canvas.width / 2, canvas.height / 2);
+      ctx.rotate(turns * Math.PI / 2);
+      ctx.drawImage(image, -width / 2, -height / 2);
+      const found = await api.detectAllFaces(canvas, options);
+      scores.push(found.reduce((sum, {score}) => sum + score * score, 0));
+    }
+  } finally { canvas.width = canvas.height = 1; }
+  return bestTurn(scores);
+}
+
+export function bestTurn(scores) {
+  const best = Math.max(...scores), turns = scores.indexOf(best);
+  const next = Math.max(...scores.filter((_, i) => i !== turns));
+  return best >= 0.3 && best >= 1.5 * next ? turns : null;
+}
+
 export async function markedFaceDescriptor(scan, box) {
   const width = box.width * scan.width, height = box.height * scan.height;
   if (width < 1 || height < 1) return;
