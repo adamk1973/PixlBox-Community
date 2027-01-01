@@ -14,7 +14,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
-      contents: read
+      # GitHub only lists drafts to a token that may write. This job only reads.
+      contents: write
       packages: read
     outputs:
       version: ${{ steps.version.outputs.version }}
@@ -35,7 +36,7 @@ jobs:
       - name: Refuse a version that is already published
         env:
           GH_TOKEN: ${{ github.token }}
-        run: packaging/release/unused.sh tag release image
+        run: packaging/release/unused.sh tag release draft image
 
   checks:
     needs: plan
@@ -165,7 +166,11 @@ jobs:
         with:
           name: image
           path: image
-      - run: packaging/release/unused.sh tag release image
+      # A repeated job may find the image it pushed before. Accept only that one.
+      - name: Refuse a version that is already published
+        run: |
+          tested=$(skopeo inspect --raw oci-archive:image/image.tar | sha256sum)
+          TESTED="sha256:${tested%% *}" packaging/release/unused.sh tag release image
       - name: Push exactly the tested file
         id: push
         run: |
