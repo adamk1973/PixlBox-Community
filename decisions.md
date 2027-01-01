@@ -87,3 +87,11 @@
 **Why** — A selected Auto crop button could conceal a full-frame fallback. New phone captures had no treatment until selected by hand. A missed outline needs visible feedback and a way to correct it without reshooting.
 
 **Alternatives considered** — Applying heavy color restoration to every print could change intentional coloring. Replacing saved scans could overwrite prior work or invalidate face positions. Keep stronger restoration optional and store edited copies separately.
+
+## 2026-12-31 | PC export first
+
+**What** — Put Save to computer above the gallery and keep the Immich-specific path in Advanced options. Use a native dialog in src/Transfer.jsx, the existing Interior hook (MIT, revision b6b272307464ba79db7183cee0515846d7eb1f9c in src/useAsyncAction.js, public/INTERIOR-LICENSE.txt) and zip.js 2.25.0 (BSD, public/DEPENDENCY-LICENSES.txt). No new Interior source copied.
+
+**Why** — A photo viewer should be enough to browse exported pictures. Distinguish a verified folder from a download request and a complete SQLite backup.
+
+**Alternatives considered** — Immich alone requires external setup. Local deletion cannot free hosted storage. The Cloud edition handles its own verified cleanup.

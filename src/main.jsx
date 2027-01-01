@@ -922,7 +922,7 @@ function App() {
                       </small>
                     </div>
                     {!trash && visible.length > 0 && (
-                      <Export prints={visible} />
+                      <Export prints={visible} total={active.length} />
                     )}
                     <section className="grid" aria-label="Prints">
                       {visible.map((p) => (

@@ -53,3 +53,7 @@ Restoration.jsx previews original and corrected colors locally. Timeline.jsx gro
 Phone fronts and Edit a copy now start with light enhancement and a detected crop when the outline is entirely inside the frame and covers at least 15 percent of it. The review explains the result and offers Full photo or Adjust crop. Use the four handles in src/CropEditor.jsx to correct perspective with touch, mouse or arrow keys. PC imports still open in Natural. Saved originals remain unchanged. Edit a copy carries the original front and back, date and notes and leaves face positions with the first print. The copy is only stored after Save copy.
 
 The session tests cover a framed public sample, a missed outline, keyboard and pointer adjustment after rotation, retrying a failed original download, and separate copies with both originals intact. Retest against real prints on different backgrounds. The phone page still uses local HTTP.
+
+## 2026-12-31 | Save to computer
+
+The archive offers a folder for ordinary photo viewers and a ZIP for other browsers. Photos uses matching numbered names, Originals contains original fronts, and Photo notes.txt holds the descriptions. Folder writes compare re-read bytes with the source and refuse stale versions. Immich remains in Advanced options. Tests cover filtered results, a mid-export conflict, retry, real browser file handles and ZIP contents. Community has no Cloud quota and does not delete after export.

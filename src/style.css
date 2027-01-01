@@ -671,6 +671,20 @@ summary {
   line-height: 44px;
   font-weight: 600;
 }
+.pc-export {margin-top: 12px;}
+.pc-dialog {
+  width:min(540px,94vw);
+  padding:clamp(16px,4vw,26px);
+  overflow-wrap:anywhere;
+}
+.pc-dialog[open] { display:grid; gap:16px; }
+.pc-heading,.pc-actions {display:flex;align-items:center;gap:10px;}
+.pc-actions {flex-wrap:wrap;}
+.pc-actions button {flex:auto;}
+.pc-heading {justify-content:space-between;}
+.pc-heading h2 {font-size:clamp(27px,3vw,36px);max-width:none;}
+.pc-heading button {padding:0;min-width:46px;}
+.pc-dialog [role=status] {color:#b1f3d6;}
 .export {
   margin-top: 10px;
   width: fit-content;

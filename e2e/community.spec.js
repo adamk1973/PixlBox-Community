@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { once } from "node:events";
 import { archive } from "../server.js";
+import { ZipReader, BlobReader, Uint8ArrayWriter } from "@zip.js/zip.js";
 
 test("folder import, recognition and Trash round trip", async ({
   page,
@@ -54,7 +55,8 @@ test("folder import, recognition and Trash round trip", async ({
     await page.evaluate(() => {
       window.showDirectoryPicker = () => navigator.storage.getDirectory();
     });
-    await page.getByText("Export for Immich").click();
+    await click("Save to computer");
+    await page.getByText("Advanced options").click();
     await click("Choose destination");
     await expect(page.getByText(/Saved 2 prints in/)).toBeVisible();
     const exported = await page.evaluate(async () => {
@@ -84,6 +86,68 @@ test("folder import, recognition and Trash round trip", async ({
     });
     expect(exported).toHaveLength(6);
     expect(exported.filter((n) => n.endsWith("_back.jpg.xmp"))).toHaveLength(1);
+    await click("Close export");
+    await page.getByLabel("Search archive").fill("Fair");
+    await click("Save to computer");
+    const dialog = page.getByRole("dialog", { name: "Save to computer" });
+    await expect(dialog).toContainText("1 print matching your filters");
+    await expect(dialog.getByText("Export for Immich")).toBeHidden();
+    await snap("pc-export");
+    await page.route(
+      "**/original?version=*",
+      (route) => route.fulfill({ status: 409 }),
+      { times: 1 },
+    );
+    await click("Choose folder");
+    await expect(dialog.getByRole("alert")).toContainText("partial files");
+    expect(problems).toHaveLength(1);
+    expect(problems.shift()).toMatch(/^409 .*\/original\?version=/);
+    await click("Choose folder");
+    await expect(dialog.getByRole("status")).toContainText(
+      "Saved and verified 1 print",
+    );
+    const photos = await page.evaluate(async () => {
+      const dir = await navigator.storage.getDirectory();
+      for await (const folder of dir.values()) {
+        let notes;
+        try {
+          notes = await (
+            await folder.getFileHandle("Photo notes.txt")
+          ).getFile();
+        } catch {
+          continue;
+        }
+        const files = [await notes.text()];
+        for (const d of ["Photos", "Originals"]) {
+          const sub = await folder.getDirectoryHandle(d);
+          for await (const entry of sub.values()) files.push(entry.name);
+        }
+        return files;
+      }
+    });
+    expect(photos).toHaveLength(4);
+    expect(photos.join(",")).toContain("0001 - Fair_Back.jpg");
+    const downloading = page.waitForEvent("download");
+    await click("Download ZIP");
+    const zipData = await readFile(await (await downloading).path());
+    const reader = new ZipReader(new BlobReader(new Blob([zipData])), {
+      useWebWorkers: false,
+    });
+    const entries = await reader.getEntries();
+    expect(entries).toHaveLength(4);
+    for (const [ending, sample] of [
+      ["_Original.jpg", "cover"],
+      ["_Back.jpg", "place"],
+    ]) {
+      const record = entries.find((e) => e.filename.endsWith(ending));
+      const bytes = await record.getData(new Uint8ArrayWriter());
+      expect(
+        Buffer.from(bytes).equals(await readFile("public/" + sample + ".jpg")),
+      ).toBeTruthy();
+    }
+    await reader.close();
+    await page.keyboard.press("Escape");
+    await page.getByLabel("Search archive").fill("");
     await click("Import");
     await page.locator("input[webkitdirectory]").setInputFiles(source);
     await click("Import prints");

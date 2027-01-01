@@ -125,9 +125,19 @@ Open a saved print, expand **People on this print** and select **Find faces loca
 
 Scans are analyzed in the browser using the bundled models. The app stores names, face positions and measurements for confirmed examples in SQLite. They are also in backups. Only use this on photos you have permission to process. A match can be wrong, and the detector can miss faces. There is no automatic naming or bulk face processing.
 
-## Export for Immich
+## Save to computer
 
-On desktop Edge or Chrome, filter the archive first if needed. Open **Export for Immich** and choose a private local or mounted destination. A fresh folder contains one JPEG per edited front and the original back when present. The filenames share a print identifier. A companion `.xmp` file for each side includes title, free-text date, confirmed names and notes as a description. This preserves approximate dates without inventing a capture timestamp. Face measurements are excluded. Backs may have embedded metadata.
+Choose **Save to computer** below the archive filters. The count shows which prints will be included. Filter first to export just those matches. In Edge or Chrome, **Choose folder** creates a new dated folder and reads the files back to verify them. **Download ZIP** creates the same layout for extraction in your file manager. A browser can start a ZIP download without knowing whether it finished.
+
+- Open **Photos** to browse edited fronts and any matching backs. Each pair shares a number and title.
+- **Originals** keeps the front files unchanged. **Photo notes.txt** includes titles, dates, names and notes.
+- Keep the folder private. Photos may include camera metadata. For a full archive with recognition data and Trash, also use **Backups**.
+
+Community stores your archive on your own computer and has no Cloud quota. A folder export leaves the archive in place. Saving on the same disk uses more local space. To free space in PixlBox Cloud, use the separate signed-in Cloud library.
+
+### Advanced export for Immich
+
+On desktop Edge or Chrome, filter the archive first if needed. Open **Save to computer → Advanced options** and choose a private local or mounted destination. A fresh folder contains one JPEG per edited front and the original back when present. The filenames share a print identifier. A companion `.xmp` file for each side includes title, free-text date, confirmed names and notes as a description. This preserves approximate dates without inventing a capture timestamp. Face measurements are excluded. Backs may have embedded metadata.
 
 Mount the completed folder read-only in Immich and scan it as an [external library](https://docs.immich.app/guides/external-library/). See [XMP sidecar support](https://docs.immich.app/features/xmp-sidecars/). The export is a snapshot. Immich sees separate files. Automatic stacking and two-way synchronization are outside this preview. For an interrupted export, inspect the partial folder before trying again.
 

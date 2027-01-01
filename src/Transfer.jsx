@@ -2,6 +2,8 @@ import React, { useState, useRef } from "react";
 import {
   FolderInput,
   FolderOutput,
+  X,
+  Download,
   ArrowLeft,
   ArrowRight,
   Files,
@@ -221,54 +223,158 @@ export function Import({ close, startBatch }) {
   );
 }
 
-export function Export({ prints }) {
+export function Export({ prints, total }) {
+  const modal = useRef();
   const [progress, setProgress] = useState(0),
-    [result, setResult] = useState("");
-  const { busy, error, run } = useAsyncAction();
+    [result, setResult] = useState(""),
+    [task, setTask] = useState("");
+  const { busy, error, setError, run } = useAsyncAction();
+  const count =
+    prints.length + " " + (prints.length === 1 ? "print" : "prints");
+  const canChoose = !!window.showDirectoryPicker;
+  function save(kind) {
+    run(async () => {
+      setProgress(0);
+      setResult("");
+      setTask(kind);
+      const root =
+        kind === "zip"
+          ? null
+          : await window.showDirectoryPicker({
+              mode: "readwrite",
+              id: "pixlbox-photos",
+            });
+      if (kind === "immich") {
+        const name = await exportPrints(root, prints, setProgress);
+        setResult(
+          "Saved " +
+            count +
+            " in " +
+            name +
+            ". Add this folder as a read-only external library in Immich.",
+        );
+        return;
+      }
+      const { savePhotos } = await import("./save-photos.js");
+      const output = await savePhotos(prints, root, setProgress);
+      if (output.blob) {
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(output.blob);
+        a.download = output.name;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+        setResult(
+          "Download started. Open " +
+            output.name +
+            " in Downloads and choose Extract All to see your photos.",
+        );
+      } else
+        setResult(
+          "Saved and verified " +
+            count +
+            " in " +
+            root.name +
+            " / " +
+            output.name +
+            ". Open Photos to view them.",
+        );
+    });
+  }
   return (
-    <details className="export">
-      <summary>Export for Immich</summary>
-      <p>
-        Write the {prints.length} visible prints to a new folder, including
-        edited fronts, original backs and XMP files with titles, dates, names
-        and notes. The back may contain private details and embedded camera
-        metadata.
-      </p>
-      {window.showDirectoryPicker ? (
-        <button
-          disabled={busy || !prints.length}
-          onClick={() =>
-            run(async () => {
-              setResult("");
-              setProgress(0);
-              const root = await window.showDirectoryPicker({
-                mode: "readwrite",
-              });
-              const name = await exportPrints(root, prints, setProgress);
-              setResult(
-                "Saved " +
-                  prints.length +
-                  " prints in " +
-                  name +
-                  ". Add this folder as a read-only external library in Immich.",
-              );
-            })
-          }
-        >
-          <FolderOutput />
-          {busy
-            ? progress + " of " + prints.length + " saved"
-            : "Choose destination"}
-        </button>
-      ) : (
-        <p>Use desktop Edge or Chrome to save a folder.</p>
-      )}
-      {result && <p role="status">{result}</p>}
-      {error && (
-        <p role="alert">
-          {error} Check the destination for partial files before retrying.
+    <>
+      <button
+        className="plain pc-export"
+        type="button"
+        aria-haspopup="dialog"
+        onClick={() => {
+          setError("");
+          setResult("");
+          modal.current.querySelector("details")?.removeAttribute("open");
+          modal.current.showModal();
+        }}
+      >
+        <FolderOutput /> Save to computer
+      </button>
+      <dialog
+        className="pc-dialog"
+        ref={modal}
+        aria-labelledby="export-title"
+        onCancel={(e) => {
+          if (busy) e.preventDefault();
+        }}
+      >
+        <div className="pc-heading">
+          <h2 id="export-title">Save to computer</h2>
+          <button
+            aria-label="Close export"
+            disabled={busy}
+            onClick={() => modal.current.close()}
+          >
+            <X />
+          </button>
+        </div>
+        <p>
+          <strong>{count}</strong>
+          {total > prints.length
+            ? " matching your filters, out of " + total
+            : " from your archive"}
         </p>
-      )}
-    </details>
+        <p>
+          Open <b>Photos</b> to see edited fronts and any backs. The folder also
+          includes the original fronts and a text file with names, dates and
+          notes.
+        </p>
+        <div className="pc-actions">
+          {canChoose && (
+            <button
+              className="primary"
+              disabled={busy}
+              onClick={() => save("folder")}
+            >
+              <FolderOutput />
+              Choose folder
+            </button>
+          )}
+          <button
+            className={canChoose ? "" : "primary"}
+            disabled={busy}
+            onClick={() => save("zip")}
+          >
+            <Download />
+            Download ZIP
+          </button>
+        </div>
+        <small>
+          Choose a private location. Your PixlBox archive stays on this PC.
+          Community has no cloud storage limit.
+        </small>
+        {canChoose && (
+          <details className="export">
+            <summary>Advanced options</summary>
+            <b>Export for Immich</b>
+            <p>
+              For people who run their own Immich photo library. Save edited
+              fronts, backs and XMP descriptions.
+            </p>
+            <button disabled={busy} onClick={() => save("immich")}>
+              Choose destination
+            </button>
+          </details>
+        )}
+        {busy && (
+          <p role="status">
+            {task === "zip" ? "Preparing ZIP" : "Saving photos"} · {progress} of{" "}
+            {prints.length}
+          </p>
+        )}
+        {result && <p role="status">{result}</p>}
+        {error && (
+          <p role="alert">
+            {error} Check for partial files before retrying. Your archive is
+            unchanged.
+          </p>
+        )}
+      </dialog>
+    </>
   );
 }
