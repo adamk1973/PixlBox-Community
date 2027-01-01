@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildTimeline, periodFor } from "../src/timeline.js";
+import { buildTimeline, fullYearChoices, periodFor } from "../src/timeline.js";
 
 test("timeline uses a written year without inventing dates for decades or ranges", () => {
   for (const value of [
@@ -17,6 +17,58 @@ test("timeline uses a written year without inventing dates for decades or ranges
     assert.deepEqual(periodFor(value), { decade: "Other dates", year: "" });
   for (const value of [null, "", "  "])
     assert.deepEqual(periodFor(value), { decade: "Undated", year: "" });
+});
+
+test("two-digit years are 19xx only when 20xx would be in the future", () => {
+  const at = (value) => periodFor(value, 2027);
+  for (const value of [
+    "7/4/78",
+    "4.7.78",
+    "78-07-04",
+    "7/78",
+    "Summer '78",
+    "Summer ’78",
+    "Summer 78",
+    "'78",
+    "JUL 78",
+    "JUL • 78",
+    "Jul '78",
+    "July 4, 78",
+    "4 July 78",
+  ])
+    assert.deepEqual(at(value), { decade: "1970s", year: "1978" }, value);
+  for (const value of ["the '70s", "70s", "70's", "'72 or '74"])
+    assert.deepEqual(at(value), { decade: "1970s", year: "" }, value);
+  assert.equal(at("1/2/34").year, "1934");
+  assert.equal(at("'28").year, "1928");
+  // Either century, a day of the month, or no date at all.
+  for (const value of [
+    "'27",
+    "7/4/05",
+    "'20s",
+    "July 14",
+    "July 28",
+    "July 28-30",
+    "7/14",
+    "Lot 78",
+    "5'10 tall",
+    "13/13/78",
+    "'78 or '82",
+  ])
+    assert.deepEqual(at(value), { decade: "Other dates", year: "" }, value);
+  // The clear range moves with the calendar.
+  assert.equal(periodFor("'28", 2028).decade, "Other dates");
+});
+
+test("full-year suggestions keep the rest of the written date", () => {
+  const offers = (value) => fullYearChoices(value, 2027).map((c) => c.text);
+  assert.deepEqual(offers("Summer '78"), ["Summer 1978"]);
+  assert.deepEqual(offers("7/4/78"), ["7/4/1978"]);
+  assert.deepEqual(offers("mid '70s"), ["mid 1970s"]);
+  assert.deepEqual(offers("'72 or '74"), ["1972 or 1974"]);
+  assert.deepEqual(offers("Spring '05"), ["Spring 1905", "Spring 2005"]);
+  for (const value of ["1978", "July 14", "'78, 1978", "", null])
+    assert.deepEqual(offers(value), []);
 });
 
 const prints = [
