@@ -494,17 +494,32 @@ export function archive({
         let change;
         if (form.has("version")) {
           const faces = namedFaces(form.get("faces"));
+          // A new edit replaces the scan and its thumbnail together. An update
+          // never touches the original.
+          check(
+            form.has("scan") === form.has("thumb"),
+            "Save the edited scan and its thumbnail together.",
+          );
+          const edited = form.has("scan")
+            ? {
+                scan: await photo(form.get("scan"), true),
+                thumb: await photo(form.get("thumb"), true),
+              }
+            : {};
+          backups.checkEpoch(epoch);
           change = transaction(() => {
             const result = db
               .prepare(
                 "UPDATE prints SET title=?,taken=?,notes=?,faces=coalesce(?,faces),version=version+1 WHERE removed=0 AND id=? AND version=?",
               )
               .run(title, taken, notes, faces, id, Number(form.get("version")));
-            // A matching version means the saved back was the one on screen.
-            if (back && result.changes)
-              db.prepare(
-                "INSERT INTO photos(print,kind,bytes) VALUES(?,'back',?) ON CONFLICT(print,kind) DO UPDATE SET bytes=excluded.bytes",
-              ).run(id, back);
+            // A matching version means the saved photos were those on screen.
+            if (result.changes)
+              for (const [kind, bytes] of Object.entries({ ...edited, back }))
+                if (bytes)
+                  db.prepare(
+                    "INSERT INTO photos(print,kind,bytes) VALUES(?,?,?) ON CONFLICT(print,kind) DO UPDATE SET bytes=excluded.bytes",
+                  ).run(id, kind, bytes);
             return result.changes;
           });
         } else {

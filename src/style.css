@@ -239,8 +239,13 @@ button.delete-print:hover {
   background: #552832;
   border-color: #ffaaa7;
 }
-.delete-dialog p { overflow-wrap: anywhere; }
-.delete-dialog .controls button { min-height: 48px; font-size: 16px; }
+.delete-dialog p {
+  overflow-wrap: anywhere;
+}
+.delete-dialog .controls button {
+  min-height: 48px;
+  font-size: 16px;
+}
 .editor :is(input, textarea, button, select, summary) {
   scroll-margin-block: 106px 16px;
 }
@@ -438,6 +443,164 @@ textarea {
 .toolbar small {
   margin-left: auto;
 }
+/* Stays in sight when the list returns to a print far down. */
+.saved {
+  position: sticky;
+  top: 10px;
+  z-index: 1;
+  width: fit-content;
+  padding: 8px 14px 8px 10px;
+  border-radius: 10px;
+  background: #1c2d29;
+}
+.bar-tools {
+  display: flex;
+  gap: 22px;
+}
+.bar-tools > button {
+  font-size: 15px;
+  background: transparent;
+}
+.bar-tools > .plain {
+  gap: 6px;
+  color: var(--muted);
+}
+.bar-tools > button b {
+  margin-left: 4px;
+  font-weight: inherit;
+}
+.about {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 28px;
+  padding-block: 18px 28px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 14px;
+}
+.about a {
+  display: inline-flex;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.about a:hover {
+  color: var(--ink);
+}
+.add-dialog {
+  width: min(460px, 94vw);
+  padding: clamp(16px, 4vw, 26px);
+}
+.add-choices {
+  display: grid;
+  gap: 6px;
+  margin-top: 18px;
+}
+.add-choices button {
+  justify-content: flex-start;
+  gap: 14px;
+  min-height: 56px;
+  text-align: left;
+}
+.add-choices button svg {
+  color: var(--violet);
+}
+.add-choices small {
+  margin: 0 4px 12px;
+}
+.add-choices small:last-child {
+  margin-bottom: 0;
+}
+.first-steps {
+  display: grid;
+  gap: 8px;
+  max-width: 300px;
+}
+.first-steps small {
+  margin-bottom: 10px;
+}
+.first-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 26px;
+  margin-top: 8px;
+}
+.date-field {
+  display: grid;
+  gap: 8px;
+}
+.date-hint {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  color: var(--muted);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.date-hint span {
+  width: 100%;
+}
+.date-hint button {
+  flex: none;
+  min-height: 44px;
+  padding: 6px 12px;
+  font-size: 14px;
+  color: var(--violet);
+}
+.import-options {
+  gap: 2px;
+}
+.missing {
+  max-width: 560px;
+  margin: 10vh auto;
+  display: grid;
+  gap: 16px;
+}
+.missing h1 {
+  font-size: clamp(32px, 4vw, 46px);
+}
+.photo {
+  position: relative;
+}
+.photo .turn {
+  position: absolute;
+  top: calc(50% - 24px);
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border-radius: 50%;
+  border-color: #ffffff4d;
+  background: #17131bee;
+}
+.photo .turn:hover:enabled {
+  background: #393442;
+}
+.photo .turn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.photo .previous {
+  left: 10px;
+}
+.photo .next {
+  right: 10px;
+}
+.photo .place {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  padding: 8px 12px;
+  color: var(--ink);
+  background: #17131bee;
+  border: 1px solid #ffffff4d;
+  border-radius: 9px;
+  pointer-events: none;
+}
 .no-results {
   display: grid;
   justify-items: center;
@@ -449,11 +612,18 @@ textarea {
   gap: 26px;
   margin-top: 12px;
 }
-.grid button {
+.grid .card {
+  /* Skips layout and paint for the thousands of cards out of view. */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 270px;
+  min-height: 46px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
   padding: 0 0 16px;
   overflow: hidden;
   display: grid;
   grid-template-columns: 100%;
+  align-content: start;
   text-align: left;
   background: var(--panel);
   gap: 6px;
@@ -612,7 +782,8 @@ textarea {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     margin-top: 12px;
   }
-  .grid button {
+  .grid .card {
+    contain-intrinsic-size: auto 215px;
     align-content: start;
     gap: 5px;
   }
@@ -690,20 +861,44 @@ summary {
   line-height: 44px;
   font-weight: 600;
 }
-.pc-export {margin-top: 12px;}
-.pc-dialog {
-  width:min(540px,94vw);
-  padding:clamp(16px,4vw,26px);
-  overflow-wrap:anywhere;
+.pc-export {
+  margin-top: 12px;
 }
-.pc-dialog[open] { display:grid; gap:16px; }
-.pc-heading,.pc-actions {display:flex;align-items:center;gap:10px;}
-.pc-actions {flex-wrap:wrap;}
-.pc-actions button {flex:auto;}
-.pc-heading {justify-content:space-between;}
-.pc-heading h2 {font-size:clamp(27px,3vw,36px);max-width:none;}
-.pc-heading button {padding:0;min-width:46px;}
-.pc-dialog [role=status] {color:#b1f3d6;}
+.pc-dialog {
+  width: min(540px, 94vw);
+  padding: clamp(16px, 4vw, 26px);
+  overflow-wrap: anywhere;
+}
+.pc-dialog[open] {
+  display: grid;
+  gap: 16px;
+}
+.pc-heading,
+.pc-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.pc-actions {
+  flex-wrap: wrap;
+}
+.pc-actions button {
+  flex: auto;
+}
+.pc-heading {
+  justify-content: space-between;
+}
+.pc-heading h2 {
+  font-size: clamp(27px, 3vw, 36px);
+  max-width: none;
+}
+.pc-heading button {
+  padding: 0;
+  min-width: 46px;
+}
+.pc-dialog [role="status"] {
+  color: #b1f3d6;
+}
 .export {
   margin-top: 10px;
   width: fit-content;

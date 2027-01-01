@@ -10,6 +10,7 @@ import {
 import { QRCodeSVG } from "qrcode.react";
 import { api, openImage, preparePrint } from "./client.js";
 import { layoutOf, turnUpright, warmUpright } from "./upright.js";
+import { useLeaveGuard } from "./navigation.js";
 import { useAsyncAction } from "./useAsyncAction.js";
 import "./session.css";
 
@@ -43,7 +44,7 @@ async function receive(owner, id) {
 }
 export function ScanSession({ initial, close, saved, Editor, catalog }) {
   const [mode, setMode] = useState(initial.mode);
-  const [queue, setQueue] = useState([]);
+  const [queue, setQueue] = useState(initial.files || []);
   const [count, setCount] = useState(initial.count || 0);
   const [draft, setDraft] = useState(null);
   const [sharedDate, setSharedDate] = useState("");
@@ -80,6 +81,7 @@ export function ScanSession({ initial, close, saved, Editor, catalog }) {
       current = false;
     };
   }, [phone]);
+  const reviewing = !!draft;
   useEffect(() => {
     if (!link) return;
     let timer,
@@ -94,14 +96,14 @@ export function ScanSession({ initial, close, saved, Editor, catalog }) {
       } catch (e) {
         if (active) setIssue(e.message);
       }
-      if (active) timer = setTimeout(poll, draft ? 4000 : 1200);
+      if (active) timer = setTimeout(poll, reviewing ? 4000 : 1200);
     }
     poll();
     return () => {
       active = false;
       clearTimeout(timer);
     };
-  }, [link, !!draft]);
+  }, [link, reviewing]);
   useEffect(() => {
     if (!link) return;
     const stop = () => {
@@ -144,15 +146,16 @@ export function ScanSession({ initial, close, saved, Editor, catalog }) {
       void lock?.release();
     };
   }, [link]);
+  const stacked = waiting > 0;
   useEffect(() => {
-    if (!link || !waiting) return;
+    if (!link || !stacked) return;
     const warn = (event) => {
       event.preventDefault();
       event.returnValue = true;
     };
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
-  }, [link, waiting > 0]);
+  }, [link, stacked]);
   useEffect(() => {
     if (draft || failed || busy || (!pending && !queue.length)) return;
     run(async () => {
@@ -171,6 +174,8 @@ export function ScanSession({ initial, close, saved, Editor, catalog }) {
         throw e;
       }
     });
+    // Only a new print to open should start this, not a changed date or count.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [queue, pending, failed, busy, draft]);
   function advance() {
     setDraft(null);
@@ -208,19 +213,36 @@ export function ScanSession({ initial, close, saved, Editor, catalog }) {
     }
     advance();
   }
-  const unsaved = phone ? Math.max(waiting, draft ? 1 : 0) : 0;
+  const unsaved = phone ? Math.max(waiting, draft ? 1 : 0) : queue.length;
   function finish() {
     if (unsaved) leaving.current.showModal();
     else close(count);
   }
+  // Back would stop the phone or drop the stack, so it always asks first.
+  useLeaveGuard(() => {
+    if (!link && !unsaved) return false;
+    if (!leaving.current.open) leaving.current.showModal();
+    return true;
+  });
   const finishDialog = (
     <dialog className="discard" ref={leaving} aria-labelledby="finish-title">
-      <h2 id="finish-title">Finish with prints left to review?</h2>
+      <h2 id="finish-title">
+        {unsaved
+          ? "Finish with prints left to review?"
+          : "Finish this phone session?"}
+      </h2>
       <p>
-        {unsaved === 1
-          ? "1 print from your phone has not been saved."
-          : unsaved + " prints from your phone have not been saved."}{" "}
-        Finishing removes {unsaved === 1 ? "it" : "them"} from this PC.
+        {!unsaved
+          ? "Your phone will disconnect. Prints you saved stay in your archive."
+          : (unsaved === 1 ? "1 print" : unsaved + " prints") +
+            (phone ? " from your phone" : "") +
+            (unsaved === 1 ? " has" : " have") +
+            " not been saved. " +
+            (phone
+              ? "Finishing removes " +
+                (unsaved === 1 ? "it" : "them") +
+                " from this PC."
+              : "Your source files stay on your computer.")}
       </p>
       <div className="controls">
         <button
@@ -228,10 +250,10 @@ export function ScanSession({ initial, close, saved, Editor, catalog }) {
           type="button"
           onClick={() => leaving.current.close()}
         >
-          Keep reviewing
+          {unsaved ? "Keep reviewing" : "Keep scanning"}
         </button>
         <button type="button" onClick={() => close(count)}>
-          Finish anyway
+          {unsaved ? "Finish anyway" : "Finish session"}
         </button>
       </div>
     </dialog>
@@ -239,8 +261,8 @@ export function ScanSession({ initial, close, saved, Editor, catalog }) {
   if (draft)
     return (
       <>
-        {phone && finishDialog}
-        {issue && <p role="alert">{issue} You can still save this print.</p>}
+        {finishDialog}
+        {!!issue && <p role="alert">{issue} You can still save this print.</p>}
         <Editor
           key={draft.id}
           print={draft}
@@ -308,8 +330,8 @@ export function ScanSession({ initial, close, saved, Editor, catalog }) {
           </button>
         </div>
       )}
-      {issue && phone && <p role="alert">{issue}</p>}
-      {error && <p role="alert">{error}</p>}
+      {!!issue && !!phone && <p role="alert">{issue}</p>}
+      {!!error && <p role="alert">{error}</p>}
       {failed ? (
         <div className="controls">
           <button disabled={busy} onClick={() => setFailed(false)}>
@@ -475,7 +497,7 @@ export function ScanSession({ initial, close, saved, Editor, catalog }) {
             <Files />
             Choose front photos
           </button>
-          {sharedDate && (
+          {!!sharedDate && (
             <small>
               Next print will start with “{sharedDate}”. You can edit it before
               saving.

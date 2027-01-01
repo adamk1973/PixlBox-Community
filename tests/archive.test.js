@@ -81,6 +81,70 @@ test("preserves original and linked back on disk, rejects duplicate writes and s
     assert.deepEqual(Buffer.from(await result.arrayBuffer()), bytes);
   }
 });
+test("a new edit replaces the scan and thumbnail together and never the original", async (t) => {
+  const { request, restart } = await fixture(t);
+  const data = form(),
+    id = data.get("id");
+  const edited = await readFile("public/cover.jpg");
+  const small = await readFile("public/outing.jpg");
+  const jpeg = (value) => new Blob([value], { type: "image/jpeg" });
+  const face = {
+    person: "Jean",
+    descriptor: Array(128).fill(0),
+    box: { x: 0.1, y: 0.1, width: 0.2, height: 0.2 },
+  };
+  assert.equal((await request("prints", data)).status, 200);
+  function update(version, photos) {
+    const change = new FormData();
+    for (const [k, v] of Object.entries({
+      id,
+      title: "Colorado",
+      taken: "1940",
+      notes: "",
+      version,
+      ...photos,
+    }))
+      change.set(k, v);
+    return request("prints", change);
+  }
+  const stored = async (call, kind) =>
+    Buffer.from(await (await call("prints/" + id + "/" + kind)).arrayBuffer());
+  // Half a pair, a wrong type or an older version leaves everything alone.
+  const png = new Blob([
+    Buffer.from("89504e470d0a1a0a", "hex"),
+    Buffer.alloc(20),
+  ]);
+  for (const photos of [
+    { scan: jpeg(edited) },
+    { thumb: jpeg(small) },
+    { scan: png, thumb: jpeg(small) },
+    { scan: jpeg(edited), thumb: png },
+    { scan: "text", thumb: "text" },
+  ])
+    assert.equal((await update(1, photos)).status, 400);
+  const pair = { scan: jpeg(edited), thumb: jpeg(small) };
+  assert.equal((await update(2, pair)).status, 409);
+  for (const kind of ["scan", "thumb"])
+    assert.deepEqual(await stored(request, kind), bytes);
+  const saved = await update(1, {
+    ...pair,
+    original: jpeg(edited),
+    faces: JSON.stringify([face]),
+  });
+  assert.equal(saved.status, 200);
+  assert.equal((await saved.json()).version, 2);
+  assert.equal((await update(1, pair)).status, 409);
+  // Details can still be saved alone, and face records can be cleared.
+  assert.equal((await update(2, {})).status, 200);
+  assert.equal((await (await request("people")).json()).length, 1);
+  assert.equal((await update(3, { faces: "[]" })).status, 200);
+  assert.equal((await (await request("people")).json()).length, 0);
+  const read = await restart();
+  assert.deepEqual(await stored(read, "original"), bytes);
+  assert.deepEqual(await stored(read, "scan"), edited);
+  assert.deepEqual(await stored(read, "thumb"), small);
+  assert.equal((await read("prints/" + id + "/back")).status, 404);
+});
 test("Trash persists across restarts and can only empty the exact reviewed set", async (t) => {
   const { request, restart } = await fixture(t);
   const ids = [];

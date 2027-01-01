@@ -64,8 +64,8 @@ export function TrashDialog({ print, removed, close, restored, emptied }) {
             src={"/api/prints/" + print.id + (back ? "/back" : "/scan")}
             alt={back ? "Back of print" : "Front of print"}
           />
-          {print.taken && <p>{print.taken}</p>}
-          {print.notes && <p>{print.notes}</p>}
+          {!!print.taken && <p>{print.taken}</p>}
+          {!!print.notes && <p>{print.notes}</p>}
         </>
       ) : (
         <p>
@@ -74,7 +74,7 @@ export function TrashDialog({ print, removed, close, restored, emptied }) {
           Files and backups saved outside PixlBox stay untouched.
         </p>
       )}
-      {error && <p role="alert">{error}</p>}
+      {!!error && <p role="alert">{error}</p>}
       <div className="controls">
         <button disabled={busy} onClick={() => dialog.current.close()}>
           {changed ? (

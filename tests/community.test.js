@@ -8,7 +8,12 @@ import { once } from "node:events";
 import { archive } from "../server.js";
 import { snapshot } from "../backup.js";
 import { matchFaces } from "../src/match.js";
-import { planImport, exportPrints, sidecar } from "../src/transfer.js";
+import {
+  dateFromPath,
+  planImport,
+  exportPrints,
+  sidecar,
+} from "../src/transfer.js";
 
 test("folder pairs respect directories, and lone backs and ambiguous matches stay out", () => {
   const files = [
@@ -33,6 +38,31 @@ test("folder pairs respect directories, and lone backs and ambiguous matches sta
     ],
   );
   assert.equal(warnings.length, 4);
+});
+test("folder and file names suggest a date, but counters and scan days do not", () => {
+  for (const [path, date] of [
+    ["1978 Christmas/tree", "Christmas 1978"],
+    ["Photos/1978 Christmas/IMG_1945", "Christmas 1978"],
+    ["Summer '78/a", "Summer 1978"],
+    ["1970s/Fair 1974", "1974"],
+    ["Box 3/Fair_1941", "1941"],
+    ["1970s/Fair", "1970s"],
+    ["1975-1979/porch", "1975-1979"],
+    ["1978_07_04 Picnic/porch", "1978-07-04"],
+    ["Scandinavia 1978/fjord", "1978"],
+    ["Scans 2024/porch", ""],
+    ["Family/Scan_1978", ""],
+    ["Family/1978", ""],
+    ["1965 and 1971/porch", ""],
+    ["Plans 2999/porch", ""],
+    ["Family/porch", ""],
+  ])
+    assert.equal(dateFromPath(path), date, path);
+  const { items } = planImport([
+    { webkitRelativePath: "1978 Christmas/Tree_front.jpg" },
+    { webkitRelativePath: "1978 Christmas/Tree_back.jpg" },
+  ]);
+  assert.equal(items[0].taken, "Christmas 1978");
 });
 test("Epson FastFoto sets keep the original, its enhanced copy and the back together", () => {
   const plan = (...names) =>

@@ -1,4 +1,4 @@
-import React, { useState, useRef } from "react";
+import React, { useEffect, useState, useRef } from "react";
 import {
   FolderInput,
   FolderOutput,
@@ -8,12 +8,19 @@ import {
   ArrowRight,
   Files,
 } from "lucide-react";
-import { renderScan, fullFrame } from "./imaging.js";
+import {
+  canAutoCrop,
+  detectPrint,
+  fullFrame,
+  renderScan,
+  scaled,
+} from "./imaging.js";
 import { planImport, exportPrints } from "./transfer.js";
+import { useLeaveGuard } from "./navigation.js";
 import { useAsyncAction } from "./useAsyncAction.js";
-import { api, openImage } from "./client.js";
+import { api, openImage, saveFile } from "./client.js";
 
-export function Import({ close, startBatch }) {
+export function Import({ close, startBatch, imported }) {
   const folder = useRef(),
     multiple = useRef(),
     stop = useRef(false);
@@ -21,6 +28,29 @@ export function Import({ close, startBatch }) {
   const [plan, setPlan] = useState(null),
     [index, setIndex] = useState(0),
     [report, setReport] = useState(null);
+  const [useDates, setUseDates] = useState(true);
+  const [autoCrop, setAutoCrop] = useState(false);
+  const leaving = useRef(null);
+  const leave = useRef(null);
+  useLeaveGuard((proceed) => {
+    if (!busy) return false;
+    leave.current = proceed;
+    if (!leaving.current.open) leaving.current.showModal();
+    return true;
+  });
+  useEffect(() => {
+    if (!busy) {
+      // The import ran out while the question was open. Nothing is at risk now.
+      leaving.current.close();
+      return;
+    }
+    const warn = (event) => {
+      event.preventDefault();
+      event.returnValue = true;
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [busy]);
   function choose(e) {
     const input = e.target;
     if (input.files.length) {
@@ -33,7 +63,13 @@ export function Import({ close, startBatch }) {
   function start() {
     run(async () => {
       stop.current = false;
-      const summary = { saved: 0, duplicate: 0, failures: [], waiting: [] };
+      const summary = {
+        saved: 0,
+        duplicate: 0,
+        cropped: 0,
+        failures: [],
+        waiting: [],
+      };
       setReport(null);
       let n = 0;
       for (const item of plan.items) {
@@ -43,14 +79,18 @@ export function Import({ close, startBatch }) {
         }
         setIndex(++n);
         try {
-          const { file, back, enhanced, title } = item;
+          const { file, back, enhanced, title, taken } = item;
           if (back) (await openImage(back)).close();
           if (enhanced) (await openImage(file)).close();
           // Keep the scanner's own correction as the edited scan.
           const bitmap = await openImage(enhanced || file);
           try {
+            const outline = autoCrop
+              ? detectPrint(scaled(bitmap, 1400))
+              : fullFrame;
+            const crop = canAutoCrop(outline);
             const { scan, thumb } = await renderScan(bitmap, {
-              corners: fullFrame,
+              corners: crop ? outline : fullFrame,
               turns: 0,
               enhance: "natural",
             });
@@ -59,7 +99,7 @@ export function Import({ close, startBatch }) {
               bulk: "1",
               id: crypto.randomUUID(),
               title,
-              taken: "",
+              taken: useDates ? taken : "",
               notes: "",
               original: file,
               scan,
@@ -69,7 +109,10 @@ export function Import({ close, startBatch }) {
             if (back) form.set("back", back);
             const result = await api("prints", form);
             if (result.duplicate) summary.duplicate++;
-            else summary.saved++;
+            else {
+              summary.saved++;
+              if (crop) summary.cropped++;
+            }
           } finally {
             bitmap.close();
           }
@@ -85,10 +128,37 @@ export function Import({ close, startBatch }) {
       setReport(summary);
       setPlan({ ...plan, items: summary.waiting });
       setIndex(0);
+      if (summary.saved) void imported();
     });
   }
+  const dated = plan?.items.some((item) => item.taken);
   return (
     <section className="importer">
+      <dialog className="discard" ref={leaving} aria-labelledby="stop-title">
+        <h2 id="stop-title">Stop importing?</h2>
+        <p>
+          Prints already saved stay in your archive. Import the same folder
+          again later to add the rest.
+        </p>
+        <div className="controls">
+          <button
+            className="primary"
+            type="button"
+            onClick={() => leaving.current.close()}
+          >
+            Keep importing
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              stop.current = true;
+              leave.current();
+            }}
+          >
+            Stop and leave
+          </button>
+        </div>
+      </dialog>
       <button className="plain" disabled={busy} onClick={close}>
         <ArrowLeft /> Archive
       </button>
@@ -131,11 +201,13 @@ export function Import({ close, startBatch }) {
       <section className="transfer-box">
         {plan ? (
           <>
-            {report && (
+            {!!report && (
               <p role="status">
                 {report.saved} saved · {report.duplicate} already imported ·{" "}
                 {report.failures.length} failed ·{" "}
                 {report.waiting.length - report.failures.length} paused
+                {report.cropped > 0 &&
+                  " · " + report.cropped + " cropped automatically"}
               </p>
             )}
             {!!report?.failures.length && (
@@ -158,17 +230,45 @@ export function Import({ close, startBatch }) {
             {!!plan.items.length && (
               <>
                 <strong>
-                  {plan.items.length} prints ready ·{" "}
+                  {plan.items.length}{" "}
+                  {plan.items.length === 1 ? "print" : "prints"} ready ·{" "}
                   {plan.items.filter((x) => x.back).length} paired
                 </strong>
-                <ul>
+                <fieldset className="import-options" disabled={busy}>
+                  {!!dated && (
+                    <label className="carry">
+                      <input
+                        type="checkbox"
+                        checked={useDates}
+                        onChange={(e) => setUseDates(e.target.checked)}
+                      />
+                      Use folder years as dates
+                    </label>
+                  )}
+                  <label className="carry">
+                    <input
+                      type="checkbox"
+                      aria-describedby="crop-note"
+                      checked={autoCrop}
+                      onChange={(e) => setAutoCrop(e.target.checked)}
+                    />
+                    Crop and straighten automatically
+                  </label>
+                  <small id="crop-note">
+                    For prints photographed or scanned with a border around
+                    them. Unclear edges stay uncropped. Originals are always
+                    kept.
+                  </small>
+                </fieldset>
+                <ul tabIndex={0} aria-label="Prints to import">
                   {plan.items
                     .slice(0, 100)
-                    .map(({ file, back, enhanced }, i) => (
+                    .map(({ file, back, enhanced, taken }, i) => (
                       <li key={i}>
                         {file.webkitRelativePath || file.name}
-                        {enhanced && " + " + enhanced.name + " (enhanced)"}
-                        {back && " + " + back.name}
+                        {!!enhanced && " + " + enhanced.name + " (enhanced)"}
+                        {!!back && " + " + back.name}
+                        {!!taken && !!useDates && <small>Date: {taken}</small>}
                       </li>
                     ))}
                 </ul>
@@ -223,7 +323,7 @@ export function Import({ close, startBatch }) {
             </small>
           </>
         )}
-        {error && <p role="alert">{error}</p>}
+        {!!error && <p role="alert">{error}</p>}
       </section>
     </section>
   );
@@ -264,11 +364,7 @@ export function Export({ prints, total }) {
       const { savePhotos } = await import("./save-photos.js");
       const output = await savePhotos(prints, root, setProgress);
       if (output.blob) {
-        const a = document.createElement("a");
-        a.href = URL.createObjectURL(output.blob);
-        a.download = output.name;
-        a.click();
-        setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+        saveFile(output.blob, output.name);
         setResult(
           "Download started. Open " +
             output.name +
@@ -331,7 +427,7 @@ export function Export({ prints, total }) {
           notes.
         </p>
         <div className="pc-actions">
-          {canChoose && (
+          {!!canChoose && (
             <button
               className="primary"
               disabled={busy}
@@ -354,7 +450,7 @@ export function Export({ prints, total }) {
           Choose a private location. Your PixlBox archive stays on this PC.
           Community has no cloud storage limit.
         </small>
-        {canChoose && (
+        {!!canChoose && (
           <details className="export">
             <summary>Advanced options</summary>
             <b>Export for Immich</b>
@@ -367,14 +463,14 @@ export function Export({ prints, total }) {
             </button>
           </details>
         )}
-        {busy && (
+        {!!busy && (
           <p role="status">
             {task === "zip" ? "Preparing ZIP" : "Saving photos"} · {progress} of{" "}
             {prints.length}
           </p>
         )}
-        {result && <p role="status">{result}</p>}
-        {error && (
+        {!!result && <p role="status">{result}</p>}
+        {!!error && (
           <p role="alert">
             {error} Check for partial files before retrying. Your archive is
             unchanged.

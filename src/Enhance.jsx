@@ -29,7 +29,7 @@ export function Enhance({ image, edit, disabled, onApply, frontOnly }) {
         <SlidersHorizontal />
         {frontOnly ? "Enhance front" : "Enhance"}
       </button>
-      {open && (
+      {!!open && (
         <Panel
           image={image}
           edit={edit}
@@ -206,7 +206,7 @@ function Panel({ image, edit, onApply, onClose }) {
             className="enhance-options"
             key={manual ? "manual" : "automatic"}
           >
-            {!manual && custom && (
+            {!manual && !!custom && (
               <small className="enhance-notice">
                 Manual adjustments are also applied.
               </small>
@@ -236,13 +236,13 @@ function Panel({ image, edit, onApply, onClose }) {
                     />
                     <span>
                       {name}
-                      {detail && <small id={id + "-detail"}>{detail}</small>}
+                      {!!detail && <small id={id + "-detail"}>{detail}</small>}
                     </span>
                   </label>
                 ))}
               </div>
             )}
-            {manual &&
+            {!!manual &&
               controls.map(([key, label, min = -100]) => {
                 const value = values[key] || 0;
                 return (
@@ -266,7 +266,7 @@ function Panel({ image, edit, onApply, onClose }) {
                   </label>
                 );
               })}
-            {(manual || custom) && (
+            {!!(manual || custom) && (
               <button
                 type="button"
                 className="plain"
@@ -280,7 +280,7 @@ function Panel({ image, edit, onApply, onClose }) {
                 Reset sliders
               </button>
             )}
-            {(manual || !custom) && (
+            {!!(manual || !custom) && (
               <small>Your original stays untouched.</small>
             )}
           </div>

@@ -1,5 +1,6 @@
-import React, { useEffect, useRef } from "react";
-import { ArrowLeft, Layers } from "lucide-react";
+import React, { useMemo, useRef } from "react";
+import { ArrowLeft, Check } from "lucide-react";
+import { PrintCard, useReturn } from "./PrintCard.jsx";
 import { buildTimeline } from "./timeline.js";
 import "./timeline.css";
 
@@ -14,7 +15,7 @@ function Choice({ label, value, items, empty, onChange }) {
       >
         <option value="">{empty}</option>
         {/* Keep the active choice visible if an edit removed the last match. */}
-        {value && !items.includes(value) && <option>{value}</option>}
+        {!!value && !items.includes(value) && <option>{value}</option>}
         {items.map((item) => (
           <option key={item}>{item}</option>
         ))}
@@ -27,24 +28,22 @@ function amount(count) {
   return count === 1 ? "1 print" : count + " prints";
 }
 
-export function Timeline({ prints, filters, onChange, open, close, message }) {
+export function Timeline({
+  prints,
+  filters,
+  onChange,
+  open,
+  close,
+  message,
+  last,
+}) {
   const { decade, year, person } = filters;
-  const { decades, years, people, groups, count } = buildTimeline(
-    prints,
-    filters,
+  const { decades, years, people, groups, count } = useMemo(
+    () => buildTimeline(prints, filters),
+    [prints, filters],
   );
   const heading = useRef(null);
-  const lastPrint = useRef(null);
-  useEffect(() => {
-    // Return to the same photograph after viewing its details.
-    if (lastPrint.current) {
-      lastPrint.current.focus({ preventScroll: true });
-      lastPrint.current.scrollIntoView({ block: "center" });
-    } else {
-      window.scrollTo(0, 0);
-      heading.current.focus({ preventScroll: true });
-    }
-  }, []);
+  useReturn(last, heading);
 
   return (
     <section className="timeline" aria-labelledby="timeline-title">
@@ -54,8 +53,9 @@ export function Timeline({ prints, filters, onChange, open, close, message }) {
       <h1 id="timeline-title" ref={heading} tabIndex={-1}>
         Family timeline
       </h1>
-      {message && (
+      {!!message && (
         <p className="saved" role="status">
+          <Check />
           {message}
         </p>
       )}
@@ -107,31 +107,13 @@ export function Timeline({ prints, filters, onChange, open, close, message }) {
           </div>
           <div className="grid">
             {list.map(({ print, names }) => (
-              <button
+              <PrintCard
                 key={print.id}
-                type="button"
-                ref={filters.last === print.id ? lastPrint : null}
-                onClick={() => {
-                  onChange({ ...filters, last: print.id });
-                  open(print);
-                }}
-              >
-                <img
-                  loading="lazy"
-                  src={"/api/prints/" + print.id + "/thumb"}
-                  alt=""
-                />
-                <strong>{print.title}</strong>
-                <small>
-                  {print.taken?.trim() || "Add a date"}
-                  {!!print.hasBack && (
-                    <span>
-                      <Layers /> Both sides
-                    </span>
-                  )}
-                </small>
-                {names.length > 0 && <small>{names.join(" · ")}</small>}
-              </button>
+                print={print}
+                names={names}
+                noDate="Add a date"
+                onOpen={open}
+              />
             ))}
           </div>
         </section>

@@ -106,10 +106,6 @@
   flex-shrink: 0;
   accent-color: var(--violet);
 }
-.bar > button {
-  font-size: 15px;
-  background: transparent;
-}
 .heading {
   flex-wrap: wrap;
   gap: 16px;
@@ -122,22 +118,19 @@
 }
 @media (max-width: 710px) {
   .bar span,
-  .bar:has(> button) small {
+  .bar:has(.bar-tools) small {
     display: none;
   }
-  .bar > button {
+  .bar-tools {
     margin-left: auto;
   }
   .heading .controls {
     gap: 8px;
   }
-  .heading .controls button {
+  .heading .controls > button {
     padding-inline: 9px;
     gap: 5px;
     font-size: 15px;
-  }
-  .heading .controls button:has(svg.lucide-smartphone) {
-    order: -1;
   }
   .scan-modes button {
     padding-inline: 10px;
@@ -151,10 +144,20 @@
   }
 }
 @media (max-width: 460px) {
+  .bar-tools {
+    gap: 14px;
+  }
+  .bar-tools > button b {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
   .heading .controls {
     width: 100%;
   }
-  .heading .controls button {
+  .heading .controls > button {
     flex: auto;
   }
   .editor-row > button {
@@ -191,6 +194,12 @@
   }
 }
 @media (max-width: 355px) {
+  .bar-tools {
+    gap: 8px;
+  }
+  .bar-tools > button {
+    padding-inline: 8px;
+  }
   .editor-row > button svg {
     display: none;
   }

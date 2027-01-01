@@ -194,7 +194,7 @@ export function Backup({
               Restore from a trusted PixlBox .sqlite file. You can review the
               print count first.
             </p>
-            {open && (
+            {!!open && (
               <input
                 type="file"
                 hidden
@@ -213,8 +213,8 @@ export function Backup({
             </button>
           </>
         )}
-        {message && <p role="status">{message}</p>}
-        {error && <p role="alert">{error}</p>}
+        {!!message && <p role="status">{message}</p>}
+        {!!error && <p role="alert">{error}</p>}
       </dialog>
     </>
   );

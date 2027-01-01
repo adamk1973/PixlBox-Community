@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import { matchFaces } from "./match.js";
-import { api, openImage } from "./client.js";
+import { api, openImage, photoPath } from "./client.js";
 import { scaled } from "./imaging.js";
 
 function Portrait({ src, box }) {
@@ -32,9 +32,17 @@ function Portrait({ src, box }) {
   return <canvas ref={ref} width="96" height="96" aria-hidden="true" />;
 }
 
-export function People({ print, faces, setFaces, onRename, run, busy }) {
+export function People({
+  print,
+  faces,
+  setFaces,
+  onRename,
+  run,
+  busy,
+  editing,
+}) {
   const [message, setMessage] = useState("");
-  const src = "/api/prints/" + print.id + "/thumb";
+  const src = photoPath(print, "thumb");
   function detect() {
     run(async () => {
       setMessage("Looking for faces…");
@@ -90,13 +98,15 @@ export function People({ print, faces, setFaces, onRename, run, busy }) {
         measurements are saved to your local archive. Suggestions need your
         review.
       </small>
-      {print.people && !faces && <p>{print.people}</p>}
+      {!!print.people && !faces && <p>{print.people}</p>}
       {!faces?.length && (
-        <button type="button" disabled={busy} onClick={detect}>
+        <button type="button" disabled={busy || editing} onClick={detect}>
           Find faces locally
         </button>
       )}
-      <small role="status">{message}</small>
+      <small role="status">
+        {editing ? "Save the edited photo before finding faces." : message}
+      </small>
       {faces?.map((face, i) => {
         const update = (person) => {
           onRename();
@@ -112,7 +122,7 @@ export function People({ print, faces, setFaces, onRename, run, busy }) {
               aria-label={"Name for face " + (i + 1)}
               onChange={(e) => update(e.target.value)}
             />
-            {face.hint && !face.person && (
+            {!!face.hint && !face.person && (
               <button type="button" onClick={() => update(face.hint)}>
                 Use suggestion “{face.hint}”
               </button>

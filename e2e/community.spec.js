@@ -85,6 +85,9 @@ test("empty Trash confirms all prints, protects changes, and stays empty after r
     await expect(page.getByText("Trash is empty")).toBeVisible();
     await expect(page.getByText("1 print permanently deleted.")).toBeVisible();
     await page.reload();
+    // Trash has its own address, so a reload stays here.
+    await expect(page.getByText("Trash is empty")).toBeVisible();
+    await click("Archive");
     await expect(button("Trash (0)")).toBeVisible();
     await expect(page.getByText("Colorado", { exact: true })).toBeVisible();
     await expect(page.getByText("Outing", { exact: true })).toBeVisible();
@@ -142,7 +145,7 @@ test("folder import, recognition and Trash round trip", async ({
     await copyFile("public/place.jpg", join(source, "Fair_b.jpg"));
     await copyFile("public/outing.jpg", join(source, "Outing.jpg"));
     await page.goto(base);
-    await click("Import");
+    await click("Import a folder");
     await page.locator("input[webkitdirectory]").setInputFiles(source);
     await expect(page.getByText("2 prints ready · 1 paired")).toBeVisible();
     await snap("folder");
@@ -218,6 +221,12 @@ test("folder import, recognition and Trash round trip", async ({
           continue;
         }
         const files = [await notes.text()];
+        const photos = await folder.getDirectoryHandle("Photos");
+        for await (const entry of photos.values()) {
+          const text = await (await entry.getFile()).text();
+          if (text.includes("ns.adobe.com/xap") !== /Front/.test(entry.name))
+            throw new Error("Details belong on edited fronts only");
+        }
         for (const d of ["Photos", "Originals"]) {
           const sub = await folder.getDirectoryHandle(d);
           for await (const entry of sub.values()) files.push(entry.name);
@@ -248,7 +257,8 @@ test("folder import, recognition and Trash round trip", async ({
     await reader.close();
     await page.keyboard.press("Escape");
     await page.getByLabel("Search archive").fill("");
-    await click("Import");
+    await click("Add prints");
+    await click("Import a folder");
     await page.locator("input[webkitdirectory]").setInputFiles(source);
     await click("Import prints");
     await expect(page.getByText(/0 saved · 2 already imported/)).toBeVisible();
