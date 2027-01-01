@@ -6,7 +6,8 @@ $db="$env:USERPROFILE\PixlBox Community\Data\pixlbox.sqlite"
 $url='http://127.0.0.1:4379/api/prints'
 if ((Test-Path $db) -or (Get-NetTCPConnection -LocalPort 4379 -ErrorAction SilentlyContinue)) {throw 'Expected an empty profile and a free port'}
 $id=[guid]::NewGuid().ToString()
-$file=Get-Item "$PSScriptRoot\..\..\public\place.jpg"
+$samples="$PSScriptRoot\..\..\public"
+$file=Get-Item "$samples\place.jpg"
 foreach ($pass in 1,2) {
     $app=Start-Process -FilePath $exe -ArgumentList '--no-browser' -WindowStyle Hidden -PassThru
     try {
@@ -17,7 +18,7 @@ foreach ($pass in 1,2) {
         }
         if (!(Test-Path $db)) {throw 'Archive in wrong folder'}
         if ($pass -eq 1) {
-            $result=Invoke-RestMethod -Method Post -Uri $url -Headers @{'X-PixlBox'='1'} -Form @{id=$id;title='Colorado';taken='1940';notes='Sample';original=$file;scan=$file;thumb=$file}
+            $result=Invoke-RestMethod -Method Post -Uri $url -Headers @{'X-PixlBox'='1'} -Form @{id=$id;title='Colorado';taken='1940';notes='Sample';original=$file;scan=(Get-Item "$samples\outing.jpg");thumb=(Get-Item "$samples\cover.jpg")}
             if ($result.id -ne $id) {throw 'Save failed'}
         } else {
             $copy="$env:RUNNER_TEMP\store-original.jpg"

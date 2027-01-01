@@ -55,3 +55,11 @@
 **Why** — A manual review preserves the connection between source, release and signature while allowing the open-source project to seek free signing.
 
 **Alternatives considered** — Paid signing is on hold. No automatic fallback to another provider or unsigned public release.
+
+## 2026-12-31 | Free Store distribution
+
+**What** — Prepare a free MSIX for Microsoft Store review with a separate local archive and manual package builds.
+
+**Why** — Store signing can provide a trusted distribution path without buying a certificate. Separate storage avoids concurrent access to an existing standalone archive and keeps originals outside virtualized AppData.
+
+**Alternatives considered** — The standalone installer remains a separate option pending signing. No paid signing subscription or automatic Store publishing.

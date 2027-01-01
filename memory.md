@@ -31,3 +31,7 @@ Packaging workflow run [53049009486](https://github.com/adamk1973/PixlBox-Commun
 ## 2026-12-31 | Community signing preparation
 
 The Windows alpha remains unsigned. See CODE-SIGNING.md and packaging/windows/SIGNING.md. The Windows build now enforces consistent product name and version for the launcher, uninstaller and setup. GitHub run 53062123612 passed the metadata checks, negative signature test and recovery rehearsal. Live signing depends on Foundation acceptance and manual approvals. Keep third-party executables outside both signing requests. The separate hosted service is outside the project.
+
+## 2026-12-31 | Microsoft Store preparation
+
+The manual Microsoft Store package workflow builds a Windows desktop x64 MSIX. Use packaging/store/README.md. Rehearsals use a test identity and keep no artifact. The Store build uses loopback 4379 and its own profile folder. Partner Center identity, installation tests and certification remain release gates. No Store release is implied by a successful build.

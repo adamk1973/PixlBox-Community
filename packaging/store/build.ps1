@@ -33,7 +33,9 @@ $payload=Join-Path $PSScriptRoot '..\windows\payload'
 $out=Join-Path $PSScriptRoot 'output'
 $package=Join-Path $out "PixlBox-Community-$label-$Version-x64.msix"
 New-Item -ItemType Directory -Path $out | Out-Null
-& "$PSScriptRoot\..\windows\build.ps1" -Store
+Push-Location
+try { & "$PSScriptRoot\..\windows\build.ps1" -Store }
+finally { Pop-Location }
 $manifest.Save("$payload\AppxManifest.xml")
 New-Item -ItemType Directory -Path "$payload\Assets" | Out-Null
 Add-Type -AssemblyName System.Drawing
