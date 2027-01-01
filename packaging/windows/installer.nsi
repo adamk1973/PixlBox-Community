@@ -6,6 +6,13 @@ Unicode true
 !define MUI_ICON "PixlBox.ico"
 !define MUI_UNICON "PixlBox.ico"
 Name "PixlBox Community ${VERSION}"
+VIProductVersion "${NUMERIC_VERSION}"
+VIAddVersionKey /LANG=1033 "ProductName" "PixlBox Community"
+VIAddVersionKey /LANG=1033 "ProductVersion" "${VERSION}"
+VIAddVersionKey /LANG=1033 "FileVersion" "${VERSION}"
+VIAddVersionKey /LANG=1033 "FileDescription" "PixlBox Community Setup"
+VIAddVersionKey /LANG=1033 "CompanyName" "K2 AI Solutions, LLC"
+VIAddVersionKey /LANG=1033 "LegalCopyright" "Copyright K2 AI Solutions, LLC"
 !ifdef EXTRACT_UNINSTALLER
   OutFile "bootstrap.exe"
   !uninstfinalize 'copy /Y "%1" "Uninstall.exe"' = 0

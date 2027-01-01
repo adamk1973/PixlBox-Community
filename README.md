@@ -6,6 +6,8 @@ Keep the handwriting on the back of an old photograph with the picture on the fr
 
 **Public alpha · One trusted computer · No account or API key required**
 
+[Code signing policy](CODE-SIGNING.md) · [Privacy and security](SECURITY.md). The current Windows alpha is unsigned. We are seeking free signing through SignPath Foundation for future Community releases.
+
 [Download for Windows x64](https://github.com/adamk1973/PixlBox-Community/releases/download/v0.1.0-alpha.1/PixlBox-Community-0.1.0-alpha.1-Setup-x64.exe) · [Docker image](#docker-linux-x86-64) · [Node ZIP](https://github.com/adamk1973/PixlBox-Community/releases/download/v0.1.0-alpha.1/PixlBox-Community-0.1.0-alpha.1.zip) · [Release notes](https://github.com/adamk1973/PixlBox-Community/releases/tag/v0.1.0-alpha.1) · [Report an issue](https://github.com/adamk1973/PixlBox-Community/issues)
 
 ![Print archive showing the Import button and a stack of historical photos](preview.png)
