@@ -186,11 +186,12 @@ test("a full drive stops a backup or restore first and says how much room it nee
   await add("First");
   const bytes = await capture();
   const { id } = await review(bytes);
-  // Enough for a safety copy, too little for replacing the archive as well.
-  free = bytes.length * 1.5 + 1e7;
+  // The earlier archive moves aside, so only the new file needs room.
+  free = bytes.length * 0.9 + 1e7;
   const refused = await post("backup/" + id, undefined, "replace");
   assert.equal(refused.status, 507);
   assert.match((await refused.json()).error, /needs 0\.1 GB free on the drive/);
+  free = bytes.length * 1.5 + 1e7;
   assert.equal((await post("backup/review", bytes)).status, 507);
   assert.equal((await post("backup")).status, 200);
   free = 1e7;

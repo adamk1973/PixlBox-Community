@@ -3,14 +3,17 @@ import { createBackupService } from "./backup-service.js";
 import { phoneService } from "./phone-service.js";
 import { createServer } from "node:http";
 import {
-  clearSnapshots,
-  openStorage,
+  inWorker,
+  lockArchive,
+  openLive,
   printWriter,
   requireWritable,
+  swap,
 } from "./storage.js";
 import { readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { extname } from "node:path";
+import { setTimeout as wait } from "node:timers/promises";
 
 import { createHash } from "node:crypto";
 const { version } = JSON.parse(
@@ -46,7 +49,7 @@ async function body(req, limit) {
   return Buffer.concat(chunks);
 }
 
-function imageType(bytes) {
+export function imageType(bytes) {
   if (bytes.subarray(0, 3).equals(Buffer.from([255, 216, 255])))
     return "image/jpeg";
   if (bytes.subarray(0, 8).toString("hex") === "89504e470d0a1a0a")
@@ -104,7 +107,7 @@ async function localWriting(bytes, model, send, container) {
   return output.response.trim();
 }
 
-function namedFaces(value) {
+export function namedFaces(value) {
   if (value === null) return null;
   let list;
   try {
@@ -212,42 +215,81 @@ export function archive({
     "Choose an installed local Ollama model.",
   );
 
-  requireWritable(directory);
-  clearSnapshots(directory);
-  let db, lookup, add, backups, upgrade, recovery, failure, compacting;
+  let db, lookup, add, recovery, failure, compacting, lock;
+  let opening, patience, working;
+  let upgrade = { done: 0, total: 0 };
   let closed = false;
-  function opened(storage) {
-    db = storage.db;
-    recovery = storage.recovery;
-    upgrade = null;
+  const stop = new Int32Array(new SharedArrayBuffer(4));
+  function connected() {
+    db = openLive(directory);
     lookup = db.prepare("SELECT " + fields + " FROM prints WHERE id=?");
     add = printWriter(db, "ON CONFLICT(id) DO NOTHING");
-    backups = createBackupService({
-      db,
-      directory,
-      imageType,
-      namedFaces,
-      changed: compact,
-      freeBytes,
-    });
-    compact();
   }
-  // Large archives finish updating after the server starts listening, so the
-  // browser can show progress and the Windows launcher does not time out.
-  function copyPrints(budget) {
-    if (closed || !upgrade) return;
-    const until = Date.now() + budget;
+  function disconnect() {
+    db?.close();
+    lock?.close();
+  }
+  function failed(error) {
+    failure = error.status
+      ? error
+      : Object.assign(
+          new Error(
+            "PixlBox could not open the archive file. Nothing was changed. Close other copies of PixlBox and reopen it. If that does not help, the file may be damaged. Keep it and restore a backup.",
+          ),
+          { status: 503 },
+        );
+  }
+  // Quitting waits for this work, and the Windows launcher does not stop it.
+  function finish(work) {
+    server.emit("working", true);
+    return (working = work.finally(() => {
+      working = null;
+      server.emit("working", false);
+      if (closed) disconnect();
+    }));
+  }
+  // Runs once the port is ours. Repairing or updating a large archive can take
+  // a long time, so the page can already open and show that.
+  function open() {
     try {
-      do {
-        const storage = upgrade.step();
-        if (storage) return opened(storage);
-      } while (Date.now() < until);
-      setImmediate(copyPrints, 60);
+      requireWritable(directory);
+      lock = lockArchive(directory);
     } catch (error) {
-      upgrade = null;
-      failure = error;
+      failed(error);
+      server.emit("refused", error);
+      return;
     }
+    patience = wait(3000, null, { ref: false });
+    opening = finish(
+      inWorker("open", { directory, stop }, (state) => (upgrade = state))
+        .then((result) => {
+          if (closed) return;
+          recovery = result.recovery;
+          connected();
+          compact();
+        })
+        .catch(failed),
+    );
   }
+  const backups = createBackupService({
+    live: () => db,
+    swapIn() {
+      db.close();
+      try {
+        return swap(directory, "Before restore");
+      } finally {
+        try {
+          connected();
+        } catch (error) {
+          db = null;
+          failed(error);
+        }
+      }
+    },
+    finish,
+    directory,
+    freeBytes,
+  });
   // Return free pages to the disk a little at a time between requests.
   function compact(wait = 20) {
     if (compacting || closed) return;
@@ -284,24 +326,6 @@ export function archive({
       if (db.isTransaction) db.exec("ROLLBACK");
       throw error;
     }
-  }
-  try {
-    const storage = openStorage(directory);
-    if (storage.db) opened(storage);
-    else {
-      upgrade = storage.upgrade;
-      copyPrints(2000);
-    }
-  } catch (error) {
-    if (error.code === "ERR_SQLITE_ERROR")
-      failure = Object.assign(
-        new Error(
-          "PixlBox could not open the archive file. Nothing was changed. Close other copies of PixlBox and reopen it. If that does not help, the file may be damaged. Keep it and restore a backup.",
-        ),
-        { status: 503 },
-      );
-    else if (error.status) failure = error;
-    else throw error;
   }
   const phones = phoneService({
     container,
@@ -358,16 +382,19 @@ export function archive({
           403,
         );
       if (!db && path.startsWith("/api/")) {
+        // Most archives open at once. Only a longer wait needs its own page.
+        await Promise.race([opening, patience]);
         if (failure) throw failure;
-        return json(
-          {
-            error: "PixlBox is updating your archive. Try again shortly.",
-            upgrading: { done: upgrade.done, total: upgrade.total },
-          },
-          503,
-        );
+        if (!db)
+          return json(
+            {
+              error: `PixlBox is ${upgrade.total ? "updating" : "opening"} your archive. Try again shortly.`,
+              upgrading: upgrade,
+            },
+            503,
+          );
       }
-      const epoch = backups?.epoch;
+      const epoch = backups.epoch;
       if (path === "/api/backup" || path.startsWith("/api/backup/"))
         return await backups.handle({ req, res, path, json });
       if (path.startsWith("/api/phone/"))
@@ -618,6 +645,15 @@ export function archive({
       res.end(file);
     } catch (err) {
       if (err.code === "ENOENT") return json({ error: "Not found." }, 404);
+      // SQLITE_BUSY and SQLITE_LOCKED, with or without their details.
+      if (err.code === "ERR_SQLITE_ERROR" && [5, 6].includes(err.errcode & 255))
+        return json(
+          {
+            error:
+              "Another program, such as a backup, is using the archive file. Nothing was changed. Wait a moment, then retry.",
+          },
+          503,
+        );
       json(
         {
           error: err.status
@@ -628,13 +664,15 @@ export function archive({
       );
     }
   });
+  server.once("listening", open);
   server.on("close", () => {
     closed = true;
+    // An update starts over by itself next time. A restore is finished first.
+    Atomics.store(stop, 0, 1);
     clearTimeout(compacting);
     phones.close();
-    upgrade?.cancel();
-    backups?.close();
-    db?.close();
+    backups.close();
+    if (!working) disconnect();
   });
   return server;
 }
@@ -642,7 +680,7 @@ export function archive({
 // Problems people can fix get one sentence. Anything else keeps its details.
 export function start({ port, host = "127.0.0.1", ...options }, ready, output) {
   const stop = (message) => output.write(message + "\n", () => process.exit(1));
-  let server;
+  let server, refused;
   try {
     server = archive(options);
   } catch (error) {
@@ -661,7 +699,12 @@ export function start({ port, host = "127.0.0.1", ...options }, ready, output) {
       stop(`PixlBox could not start because port ${port} ${reason}.`),
     );
   });
-  return server.listen(port, host, ready);
+  server.once("refused", (error) => {
+    refused = true;
+    if (!error.status) throw error;
+    server.close(() => stop(error.message));
+  });
+  return server.listen(port, host, () => refused || ready());
 }
 
 if (import.meta.main) {

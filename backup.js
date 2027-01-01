@@ -1,4 +1,4 @@
-import { DatabaseSync, backup } from "node:sqlite";
+import { backup } from "node:sqlite";
 import { createReadStream, constants } from "node:fs";
 import {
   copyFile,
@@ -11,7 +11,7 @@ import {
 } from "node:fs/promises";
 import { isAbsolute, join, relative } from "node:path";
 import { createHash } from "node:crypto";
-import { snapshotPrefix } from "./storage.js";
+import { connect, inWorker, snapshotPrefix } from "./storage.js";
 
 async function digest(file) {
   const h = createHash("sha256");
@@ -35,7 +35,26 @@ export async function requireSpace(folder, bytes, purpose, free = freeOn) {
   );
 }
 
-export async function snapshot(source, destination, free) {
+// Changes made through the connection being copied reach the copy as well. A
+// change from anywhere else makes SQLite start the copy over.
+async function copyPages(db, file, progress = () => {}) {
+  for (let tries = 0; ; tries++)
+    try {
+      return await backup(db, file, { rate: 2000, progress });
+    } catch (error) {
+      // SQLite reports no reason when the very first step met a save.
+      if (error.errcode !== 0 || tries === 50) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+}
+
+// Pass the open archive as db where there is one.
+export async function snapshot(
+  source,
+  destination,
+  free,
+  { db, progress } = {},
+) {
   if (!destination) throw new Error("Choose a private backup directory.");
   const live = join(source, "pixlbox.sqlite");
   const { size, dev } = await stat(live).catch(() => {
@@ -58,20 +77,17 @@ export async function snapshot(source, destination, free) {
   let folder;
   try {
     const file = join(temp, "pixlbox.sqlite");
-    const db = new DatabaseSync(live, { readOnly: true });
-    try {
-      db.prepare("SELECT id FROM prints LIMIT 1").get();
-      await backup(db, file);
-    } finally {
-      db.close();
+    if (db) await copyPages(db, file, progress);
+    else {
+      const own = connect(live, { readOnly: true, timeout: 60_000 });
+      try {
+        own.prepare("SELECT id FROM prints LIMIT 1").get();
+        await copyPages(own, file, progress);
+      } finally {
+        own.close();
+      }
     }
-    const copy = new DatabaseSync(file, { readOnly: true });
-    try {
-      if (copy.prepare("PRAGMA integrity_check").get().integrity_check !== "ok")
-        throw new Error("The backup failed the SQLite integrity check.");
-    } finally {
-      copy.close();
-    }
+    await inWorker("check", { file });
     folder = await mkdtemp(
       join(
         destination,
@@ -103,15 +119,35 @@ export async function snapshot(source, destination, free) {
   }
 }
 
+const reasons = {
+  5: "Another program is using the archive. Wait a moment, then try again.",
+  8: "PixlBox stopped in the middle of a change. Open PixlBox once, then try again.",
+};
 if (import.meta.main) {
+  let left = Infinity,
+    told;
+  const progress = ({ remainingPages }) => {
+    if (remainingPages > left && !told)
+      console.log(
+        (told =
+          "PixlBox is saving changes, so the copy started over. It finishes once the saving stops."),
+      );
+    left = remainingPages;
+  };
   try {
     const result = await snapshot(
       process.env.PIXLBOX_DATA || "./data",
       process.argv[2],
+      undefined,
+      { progress },
     );
     console.log("Verified backup saved to " + result);
   } catch (error) {
-    console.error("No backup was made. " + error.message);
+    console.error(
+      "No backup was made. " +
+        // The low byte is the SQLite error without its details.
+        (reasons[error.errcode & 255] || error.message),
+    );
     process.exitCode = 1;
   }
 }

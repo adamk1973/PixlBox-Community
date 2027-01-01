@@ -48,7 +48,7 @@ FunctionEnd
   ExecWait '"$INSTDIR\PixlBox.exe" --quit' $0
   ${If} ${Errors}
   ${OrIf} $0 != 0
-    MessageBox MB_ICONSTOP "Quit PixlBox from the system tray, then try again." /SD IDOK
+    MessageBox MB_ICONSTOP "PixlBox is still open, or finishing work on your archive. Quit it from the system tray, wait until its icon is gone, then try again." /SD IDOK
     Abort
   ${EndIf}
   Sleep 500

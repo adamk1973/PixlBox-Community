@@ -353,7 +353,14 @@ function Opening({ busy, error, upgrading, retry }) {
       </p>
     );
   if (!busy) return null;
-  if (!upgrading) return <p role="status">Opening your archive…</p>;
+  if (!upgrading?.total)
+    return (
+      <p role="status">
+        Opening your archive…
+        {!!upgrading &&
+          " After an unexpected stop, a large archive can take several minutes. Leave this computer on."}
+      </p>
+    );
   return (
     <section className="upgrading">
       <h1>Updating your archive</h1>

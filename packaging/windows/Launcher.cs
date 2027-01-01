@@ -22,6 +22,9 @@ internal static class Launcher {
     // Every account on this PC can reach 127.0.0.1, so the archive only answers
     // a browser opened with this key. It changes at each start and is never saved.
     static string link;
+    // Set between "busy" and "idle" from desktop.js, while it restores, repairs
+    // or updates the archive. Stopping it then is safe but would lose that work.
+    static volatile bool working;
     static string NewKey() {
         var bytes = new byte[32];
         using (var random = RandomNumberGenerator.Create()) random.GetBytes(bytes);
@@ -83,43 +86,74 @@ internal static class Launcher {
         using (var tray = new NotifyIcon())
         using (var menu = new ContextMenuStrip())
         using (var timer = new System.Windows.Forms.Timer()) {
+            string line = null;
+            var answered = new ManualResetEvent(false);
+            child.OutputDataReceived += (s,e) => {
+                if (e.Data == "busy") working = true;
+                else if (e.Data == "idle") working = false;
+                else if (line == null) { line = e.Data ?? ""; answered.Set(); }
+            };
+            child.BeginOutputReadLine();
             child.BeginErrorReadLine();
             try {
-                var ready = child.StandardOutput.ReadLineAsync();
-                string line = ready.Wait(15000) ? ready.Result : null;
-                if (line != "ready" || child.HasExited)
+                // It answers before it opens the archive, so only a very slow PC needs this long.
+                answered.WaitOne(120000);
+                if (line != "ready")
                     // desktop.js explains problems such as a busy port in one sentence.
                     throw new Exception(line != null && line.StartsWith("PixlBox ", StringComparison.Ordinal) ? line :
                         "PixlBox could not open the local archive. Check that port " + Port + " is free and the data folder is writable.");
                 menu.Items.Add("Open archive", null, (s,e) => Open());
                 menu.Items.Add("Copy private link", null, (s,e) => CopyLink());
                 menu.Items.Add("Open data folder", null, (s,e) => Process.Start("explorer.exe", "\"" + data + "\""));
-                menu.Items.Add("Quit PixlBox", null, (s,e) => Application.ExitThread());
+                bool closing = false, told = false;
+                var patience = new Stopwatch();
+                Action close = () => {
+                    closing = true;
+                    tray.ContextMenuStrip = null;
+                    child.StandardInput.Close();
+                    patience.Start();
+                };
+                menu.Items.Add("Quit PixlBox", null, (s,e) => close());
                 tray.Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
                 tray.Text = Title;
                 tray.ContextMenuStrip = menu;
-                tray.DoubleClick += (s,e) => Open();
+                tray.DoubleClick += (s,e) => { if (!closing) Open(); };
                 tray.Visible = true;
                 timer.Interval = 250;
                 timer.Tick += (s,e) => {
-                    if (exit.WaitOne(0) || child.HasExited) Application.ExitThread();
-                    else if (reopen.WaitOne(0)) Open();
+                    string text = !working ? Title : closing ? "PixlBox is finishing and will close" : "PixlBox is working on your archive";
+                    if (tray.Text != text) tray.Text = text;
+                    if (child.HasExited) Application.ExitThread();
+                    else if (!closing) {
+                        if (exit.WaitOne(0)) close();
+                        else if (reopen.WaitOne(0)) Open();
+                    } else if (working) {
+                        patience.Restart();
+                        if (reopen.WaitOne(0)) told = false;
+                        if (told) return;
+                        told = true;
+                        tray.ShowBalloonTip(20000, Title, "PixlBox is still working on your archive. It closes by itself when it is done. Please leave this PC on.", ToolTipIcon.Info);
+                    } else if (patience.ElapsedMilliseconds > 9000) {
+                        Stop(child);
+                        Application.ExitThread();
+                    }
                 };
                 timer.Start();
                 if (!quiet) Open();
                 Application.Run();
-                if (child.HasExited) throw new Exception("The local PixlBox server stopped. Reopen PixlBox to try again.");
+                if (!closing) throw new Exception("The local PixlBox server stopped. Reopen PixlBox to try again.");
                 return 0;
             } finally {
                 tray.Visible = false;
                 if (!child.HasExited) {
                     child.StandardInput.Close();
-                    // A leftover server would keep the port and block an update.
-                    if (!child.WaitForExit(9000)) {
-                        try { child.Kill(); } catch (InvalidOperationException) { } catch (System.ComponentModel.Win32Exception) { }
-                    }
+                    if (!child.WaitForExit(9000)) Stop(child);
                 }
             }
         }
+    }
+    // A leftover server would keep the port and block an update.
+    static void Stop(Process child) {
+        try { child.Kill(); } catch (InvalidOperationException) { } catch (System.ComponentModel.Win32Exception) { }
     }
 }

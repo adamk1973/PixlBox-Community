@@ -1,15 +1,21 @@
 import { createHash, randomUUID } from "node:crypto";
 import { createReadStream, createWriteStream } from "node:fs";
 import { mkdtemp, rm, stat } from "node:fs/promises";
-import { basename, dirname, join } from "node:path";
-import { DatabaseSync } from "node:sqlite";
+import { join } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { requireSpace, snapshot } from "./backup.js";
 import {
+  connect,
+  create,
+  discard,
   hashIndex,
+  inWorker,
+  kinds,
+  names,
   photosTable,
   printWriter,
   printsTable,
+  restorePoints,
   snapshotPrefix,
 } from "./storage.js";
 
@@ -32,10 +38,10 @@ const normalize = (sql) => sql.replaceAll(" NOT NULL", "").replace(/\s/g, "");
 
 // Never attach a supplied database, run its DDL, or copy it over our live file.
 // Allow only the three released PixlBox schemas, then copy validated data rows.
-function inspect(file, { imageType, namedFaces }, insert) {
+export function inspect(file, { imageType, namedFaces }, each) {
   let source;
   try {
-    source = new DatabaseSync(file, { readOnly: true, defensive: true });
+    source = connect(file, { readOnly: true, defensive: true });
     source.exec(
       "PRAGMA trusted_schema=OFF; PRAGMA cell_size_check=ON; PRAGMA mmap_size=0; BEGIN",
     );
@@ -149,11 +155,11 @@ function inspect(file, { imageType, namedFaces }, insert) {
       row.faces = namedFaces(row.faces);
       if (row.removed) trash++;
       else active++;
-      insert?.(row);
+      each?.(row);
     }
     return { active, trash };
   } catch (error) {
-    if (insert && error.code === "ERR_SQLITE_ERROR") throw error;
+    if (each && error.code === "ERR_SQLITE_ERROR") throw error;
     requireThat(false, invalid);
   } finally {
     source?.close();
@@ -168,42 +174,67 @@ function revision(db) {
   );
 }
 
-function replace(db, validators, pending) {
-  // The recovery copy keeps these photos, so skip overwriting them here.
-  db.exec("PRAGMA secure_delete=OFF");
-  db.exec("BEGIN IMMEDIATE");
+// Copies a reviewed backup into a new file beside the archive, then reads that
+// file back and compares every print. The archive itself is not touched.
+export function build({ directory, file, floor }, validators) {
+  const { building } = names(directory);
+  const digest = () => {
+    const hash = createHash("sha256");
+    return (row) => {
+      const { title, taken, notes, removed, faces, importHash } = row;
+      hash.update(
+        JSON.stringify([
+          row.id,
+          title,
+          taken,
+          notes,
+          removed,
+          faces,
+          importHash,
+        ]),
+      );
+      for (const kind of kinds) hash.update(row[kind] ?? "none");
+      return hash;
+    };
+  };
+  discard(building);
+  const target = create(building);
   try {
-    requireThat(revision(db) === pending.revision, conflict, 409);
-    // Older tabs must not be able to overwrite a restored print with stale metadata.
-    const floor = Math.max(
-      Date.now(),
-      db.prepare("SELECT coalesce(max(version),0) AS highest FROM prints").get()
-        .highest + 1,
-    );
-    db.exec("DELETE FROM photos; DELETE FROM prints");
-    const save = printWriter(db);
-    const summary = inspect(pending.file, validators, (row) =>
-      save({ ...row, version: Math.max(floor, row.version + 1) }),
-    );
-    db.exec("COMMIT");
+    target.exec("BEGIN");
+    const save = printWriter(target);
+    const given = digest();
+    let wanted, saved;
+    const summary = inspect(file, validators, (row) => {
+      wanted = given(row);
+      // Older tabs must not be able to overwrite a restored print with stale metadata.
+      save({ ...row, version: Math.max(floor, row.version + 1) });
+    });
+    target.exec("COMMIT");
+    target.close();
+    const written = digest();
+    inspect(building, validators, (row) => (saved = written(row)));
+    if (wanted?.digest("hex") !== saved?.digest("hex"))
+      throw new Error("The copy did not verify.");
     return summary;
   } catch (error) {
-    if (db.isTransaction) db.exec("ROLLBACK");
+    if (target.isOpen) target.close();
+    discard(building);
     throw error;
-  } finally {
-    db.exec("PRAGMA secure_delete=ON");
   }
 }
 
+// live() is the open archive. swapIn() replaces it with the file from build().
+// finish() marks work that quitting has to wait for.
 export function createBackupService({
-  db,
+  live,
+  swapIn,
+  finish,
   directory,
-  changed = () => {},
   freeBytes,
-  ...validators
 }) {
   let epoch = 0,
     busy = false,
+    closed = false,
     pending = null;
   const clear = async (entry) => {
     if (!entry) return;
@@ -221,22 +252,41 @@ export function createBackupService({
       folder,
       file,
       id: randomUUID(),
-      revision: revision(db),
+      revision: revision(live()),
     };
     entry.timer = setTimeout(() => void clear(entry), 10 * 60 * 1000).unref();
     pending = entry;
     return entry.id;
   }
-  // Replacing needs the safety copy, and room for SQLite to undo the change or
-  // to grow into a larger archive.
-  async function requireRestoreSpace(incoming, uploaded) {
-    const { size } = await stat(join(directory, "pixlbox.sqlite"));
-    await requireSpace(
+  // The new file is complete before it takes the place of the archive.
+  const requireRestoreSpace = (bytes) =>
+    requireSpace(
       directory,
-      size + Math.max(size, incoming) + (uploaded ? 0 : incoming),
+      bytes * 1.05,
       "your archive to restore this backup",
       freeBytes,
     );
+  async function replace({ file, revision: reviewed }) {
+    const same = () =>
+      requireThat(revision(live()) === reviewed, conflict, 409);
+    same();
+    restorePoints(directory);
+    await requireRestoreSpace((await stat(file)).size);
+    const { highest } = live()
+      .prepare("SELECT coalesce(max(version),0) AS highest FROM prints")
+      .get();
+    const floor = Math.max(Date.now(), highest + 1);
+    const summary = await inWorker("build", { directory, file, floor });
+    try {
+      // Nothing else runs between this check and the finished swap.
+      same();
+      const recovery = swapIn();
+      epoch++;
+      return { ...summary, recovery };
+    } catch (error) {
+      discard(names(directory).building);
+      throw error;
+    }
   }
   return {
     get busy() {
@@ -249,6 +299,7 @@ export function createBackupService({
       requireThat(epoch === value, conflict, 409);
     },
     close() {
+      closed = true;
       void clear(pending);
     },
     async handle({ req, res, path, json }) {
@@ -263,7 +314,12 @@ export function createBackupService({
         if (req.method === "POST" && path === "/api/backup") {
           await clear(pending);
           temp = await mkdtemp(join(directory, snapshotPrefix));
-          const file = await snapshot(directory, temp, freeBytes);
+          const file = await snapshot(directory, temp, freeBytes, {
+            db: live(),
+            progress() {
+              if (closed) throw new Error("PixlBox is closing.");
+            },
+          });
           const { size } = await stat(file);
           const id = hold("download", temp, file);
           temp = null;
@@ -273,15 +329,15 @@ export function createBackupService({
           await clear(pending);
           const size = Number(req.headers["content-length"]);
           requireThat(Number.isSafeInteger(size) && size >= 512, invalid);
-          await requireRestoreSpace(size, false);
+          await requireRestoreSpace(size * 2);
           temp = await mkdtemp(join(directory, snapshotPrefix));
           const file = join(temp, "review.sqlite");
           await pipeline(
             req,
             createWriteStream(file, { flags: "wx", mode: 0o600 }),
           );
-          const summary = inspect(file, validators);
-          const current = db
+          const summary = await inWorker("inspect", { file });
+          const current = live()
             .prepare("SELECT count(*) AS total FROM prints")
             .get().total;
           const id = hold("restore", temp, file);
@@ -327,21 +383,7 @@ export function createBackupService({
           "Confirm the restore first.",
           403,
         );
-        requireThat(revision(db) === entry.revision, conflict, 409);
-        await requireRestoreSpace((await stat(entry.file)).size, true);
-        const recovery = await snapshot(
-          directory,
-          join(directory, "Restore points"),
-          freeBytes,
-        );
-        const summary = replace(db, validators, entry);
-        epoch++;
-        changed();
-        return json({
-          ...summary,
-          recovery:
-            "Restore points/" + basename(dirname(recovery)) + "/pixlbox.sqlite",
-        });
+        return json(await finish(replace(entry)));
       } finally {
         busy = false;
         if (temp) await clear({ folder: temp });

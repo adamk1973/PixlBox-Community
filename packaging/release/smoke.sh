@@ -9,6 +9,8 @@ photo=public/place.jpg
 # An emulated arm64 container takes a while to start.
 page=$(curl -fsS --retry 60 --retry-all-errors --retry-delay 1 "$url/" 2>/dev/null) || { echo "No answer at $url"; exit 1; }
 [[ $page == *PixlBox* ]]
+# The page answers first. The archive follows.
+curl -fsS -o /dev/null --retry 60 --retry-all-errors --retry-delay 1 "$url/api/prints" 2>/dev/null
 if [ "$1" = save ]; then
   curl -fsS -H 'X-PixlBox: 1' -F "id=$id" -F title=Sample -F taken=1940 -F notes=Colorado \
     -F "original=@$photo" -F "scan=@$photo" -F "thumb=@$photo" "$url/api/prints"

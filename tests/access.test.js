@@ -157,15 +157,16 @@ test("a busy port or an unusable data folder gives one sentence and exit code 1"
   const taken = createServer().listen(0, "127.0.0.1");
   await once(taken, "listening");
   t.after(() => taken.close());
-  const port = String(taken.address().port);
+  const busy = String(taken.address().port);
   const blocked = join(directory, "file");
   await writeFile(blocked, "");
-  for (const [folder, sentence] of [
+  for (const [folder, port, sentence] of [
     [
       directory,
-      `port ${port} is already in use by another program or another copy`,
+      busy,
+      `port ${busy} is already in use by another program or another copy`,
     ],
-    [join(blocked, "data"), "cannot write to its data folder"],
+    [join(blocked, "data"), "0", "cannot write to its data folder"],
   ]) {
     const plain = await run(["server.js"], {
       PORT: port,
@@ -183,10 +184,8 @@ test("a busy port or an unusable data folder gives one sentence and exit code 1"
       assert.ok(text.includes(sentence), text);
     }
   }
-  assert.deepEqual((await readdir(directory)).sort(), [
-    "file",
-    "pixlbox.sqlite",
-  ]);
+  // The port comes first, so a second copy never touches the archive.
+  assert.deepEqual(await readdir(directory), ["file"]);
 });
 
 test("the Windows app never starts unlocked, and stops when its launcher goes", async (t) => {
@@ -204,8 +203,10 @@ test("the Windows app never starts unlocked, and stops when its launcher goes", 
     stdio: ["pipe", "pipe", "inherit"],
   });
   t.after(() => child.kill());
-  const [line] = await once(child.stdout, "data");
-  assert.equal(line.toString(), "ready\n");
+  let lines = "";
+  child.stdout.on("data", (text) => (lines += text));
+  while (!/idle/.test(lines)) await once(child.stdout, "data");
+  assert.deepEqual(lines.trim().split("\n").sort(), ["busy", "idle", "ready"]);
   assert.equal((await get(port, "/api/prints")).status, 401);
   child.stdin.end();
   const [code] = await once(child, "exit");
