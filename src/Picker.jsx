@@ -1,6 +1,13 @@
 import React, { useRef } from "react";
 
-export function Picker({ children, onFile, primary = false, disabled }) {
+export function Picker({
+  children,
+  onFiles,
+  multiple = false,
+  primary = false,
+  disabled,
+  describedBy,
+}) {
   const input = useRef();
   return (
     <>
@@ -8,17 +15,19 @@ export function Picker({ children, onFile, primary = false, disabled }) {
         ref={input}
         type="file"
         hidden
+        multiple={multiple}
         accept="image/jpeg,image/png,image/webp"
         onChange={(e) => {
-          const file = e.target.files[0];
+          const files = Array.from(e.target.files);
           e.target.value = "";
-          if (file) onFile(file);
+          if (files.length) onFiles(files);
         }}
       />
       <button
         type="button"
         className={primary ? "primary" : ""}
         disabled={disabled}
+        aria-describedby={describedBy}
         onClick={() => input.current.click()}
       >
         {children}

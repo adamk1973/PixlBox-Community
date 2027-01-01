@@ -78,7 +78,7 @@
 .timeline .grid {
   margin: 0;
 }
-.timeline .grid button {
+.timeline .grid .card {
   align-content: start;
 }
 @media (max-width: 810px) {

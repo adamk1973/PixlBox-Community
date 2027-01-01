@@ -10,6 +10,7 @@ import {
 import { QRCodeSVG } from "qrcode.react";
 import { api, openImage, preparePrint } from "./client.js";
 import { layoutOf, turnUpright, warmUpright } from "./upright.js";
+import { useLeaveGuard } from "./navigation.js";
 import { useAsyncAction } from "./useAsyncAction.js";
 import "./session.css";
 
@@ -43,7 +44,7 @@ async function receive(owner, id) {
 }
 export function ScanSession({ initial, close, saved, Editor, catalog }) {
   const [mode, setMode] = useState(initial.mode);
-  const [queue, setQueue] = useState([]);
+  const [queue, setQueue] = useState(initial.files || []);
   const [count, setCount] = useState(initial.count || 0);
   const [draft, setDraft] = useState(null);
   const [sharedDate, setSharedDate] = useState("");
@@ -212,19 +213,36 @@ export function ScanSession({ initial, close, saved, Editor, catalog }) {
     }
     advance();
   }
-  const unsaved = phone ? Math.max(waiting, draft ? 1 : 0) : 0;
+  const unsaved = phone ? Math.max(waiting, draft ? 1 : 0) : queue.length;
   function finish() {
     if (unsaved) leaving.current.showModal();
     else close(count);
   }
+  // Back would stop the phone or drop the stack, so it always asks first.
+  useLeaveGuard(() => {
+    if (!link && !unsaved) return false;
+    if (!leaving.current.open) leaving.current.showModal();
+    return true;
+  });
   const finishDialog = (
     <dialog className="discard" ref={leaving} aria-labelledby="finish-title">
-      <h2 id="finish-title">Finish with prints left to review?</h2>
+      <h2 id="finish-title">
+        {unsaved
+          ? "Finish with prints left to review?"
+          : "Finish this phone session?"}
+      </h2>
       <p>
-        {unsaved === 1
-          ? "1 print from your phone has not been saved."
-          : unsaved + " prints from your phone have not been saved."}{" "}
-        Finishing removes {unsaved === 1 ? "it" : "them"} from this PC.
+        {!unsaved
+          ? "Your phone will disconnect. Prints you saved stay in your archive."
+          : (unsaved === 1 ? "1 print" : unsaved + " prints") +
+            (phone ? " from your phone" : "") +
+            (unsaved === 1 ? " has" : " have") +
+            " not been saved. " +
+            (phone
+              ? "Finishing removes " +
+                (unsaved === 1 ? "it" : "them") +
+                " from this PC."
+              : "Your source files stay on your computer.")}
       </p>
       <div className="controls">
         <button
@@ -232,10 +250,10 @@ export function ScanSession({ initial, close, saved, Editor, catalog }) {
           type="button"
           onClick={() => leaving.current.close()}
         >
-          Keep reviewing
+          {unsaved ? "Keep reviewing" : "Keep scanning"}
         </button>
         <button type="button" onClick={() => close(count)}>
-          Finish anyway
+          {unsaved ? "Finish anyway" : "Finish session"}
         </button>
       </div>
     </dialog>
@@ -243,7 +261,7 @@ export function ScanSession({ initial, close, saved, Editor, catalog }) {
   if (draft)
     return (
       <>
-        {!!phone && finishDialog}
+        {finishDialog}
         {!!issue && <p role="alert">{issue} You can still save this print.</p>}
         <Editor
           key={draft.id}

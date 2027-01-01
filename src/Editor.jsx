@@ -7,26 +7,34 @@ import {
   Download,
   ScanLine,
   ImagePlus,
+  SquarePen,
+  Undo2,
 } from "lucide-react";
 import {
   developScan,
   renderScan,
-  scaled,
   toJpeg,
   fullFrame,
   canAutoCrop,
   hasCrop,
 } from "./imaging.js";
 import { CropEditor } from "./CropEditor.jsx";
+import { DateField } from "./DateField.jsx";
+import { DeleteDialog, DiscardDialog, NamesDialog } from "./EditorDialogs.jsx";
 import { Enhance } from "./Enhance.jsx";
 import { hasAdjustments } from "./adjustments.js";
 import { useAsyncAction } from "./useAsyncAction.js";
 import { preparePrint, openImage, api, photoPath } from "./client.js";
+import { useLeaveGuard } from "./navigation.js";
+import { facesAfterEdit, findEdit, sameFrame } from "./reedit.js";
+import { withDetails } from "./photo-details.js";
 import { turnUpright } from "./upright.js";
+import { Pager } from "./Pager.jsx";
 import { People } from "./People.jsx";
 import { Picker } from "./Picker.jsx";
 import { PrintPreview } from "./PrintPreview.jsx";
 import { Restoration } from "./Restoration.jsx";
+import { Writing } from "./Writing.jsx";
 
 function usePreview(blob) {
   const [url, set] = useState("");
@@ -41,6 +49,16 @@ function usePreview(blob) {
   }, [blob]);
   return url;
 }
+
+async function readPhoto(print, kind) {
+  const response = await fetch(photoPath(print, kind));
+  if (!response.ok)
+    throw new Error("Could not open the " + kind + ". Try again.");
+  return response.blob();
+}
+
+// A new draft has a file. A saved print opens its original as the source when
+// someone chooses to edit the photo again.
 export function Editor({
   print,
   ai,
@@ -50,7 +68,9 @@ export function Editor({
   moved,
   session,
   editCopy,
+  pager,
 }) {
+  const isNew = !!print.file;
   const [faces, setFaces] = useState(null);
   const [namesEdited, setNamesEdited] = useState(false);
   const [title, setTitle] = useState(print.title);
@@ -59,7 +79,8 @@ export function Editor({
   const [back, setBack] = useState(print.receivedBack || null);
   const [carry, setCarry] = useState(!!session?.sharedDate);
   const [side, setSide] = useState("front");
-  const detected = hasCrop(print.corners);
+  const [reopened, setReopened] = useState(null);
+  const source = isNew ? print : reopened;
   const automatic = !!(session?.phone || print.copy);
   const [crop, setCrop] = useState(() =>
     automatic && canAutoCrop(print.corners) ? print.corners : fullFrame,
@@ -74,24 +95,42 @@ export function Editor({
   const [suggestion, setSuggestion] = useState("");
   const [working, setWorking] = useState("");
   const { busy, error, run } = useAsyncAction();
-  const isNew = !!print.file;
   const scanPreview = usePreview(preview),
     reverse = usePreview(back);
+  const heading = useRef(null);
+  const discard = useRef(null);
+  const remove = useRef(null);
+  const names = useRef(null);
+  const leaveBy = useRef(close);
+  const tools = useRef(null);
+
   const hasBack = !!(back || print.hasBack);
+  const detected = hasCrop(source?.corners);
   const edit = { corners: crop, turns, enhance, adjustments };
-  const h = useRef();
-  const discard = useRef();
-  const remove = useRef();
-  const deleteTrigger = useRef();
-  const deletion = useAsyncAction();
-  function deletePrint() {
-    deletion.run(async () => {
-      if (session) return close();
-      moved(await api("prints/" + print.id + "/trash", String(print.version)));
-    });
-  }
   const cropped = hasCrop(crop);
   const custom = hasAdjustments(adjustments);
+  const adjusted = cropped || turns !== 0 || enhance !== "natural" || custom;
+  // What the saved scan looks like, as far as it could be recognized.
+  const before = reopened?.edit;
+  const photoChanged =
+    !!reopened &&
+    (!before ||
+      !sameFrame(before, edit) ||
+      enhance !== before.enhance ||
+      custom);
+  const dirty = !!(
+    back ||
+    (isNew ? adjusted : photoChanged) ||
+    suggestion ||
+    namesEdited ||
+    title !== print.title ||
+    taken !== (print.taken || "") ||
+    notes !== (print.notes || "")
+  );
+  const named = faces?.filter((f) => f.person.trim()) ?? reopened?.faces ?? [];
+  const movedFaces = photoChanged
+    ? facesAfterEdit(named, before, edit)
+    : { kept: named, lost: [] };
   const saveLabel = session
     ? alternate
       ? "Save & finish"
@@ -103,20 +142,21 @@ export function Editor({
         : isNew
           ? "Save print"
           : "Save changes";
-  const adjusted = cropped || turns !== 0 || enhance !== "natural" || custom;
-  const dirty = !!(
-    back ||
-    adjusted ||
-    suggestion ||
-    namesEdited ||
-    title !== print.title ||
-    taken !== (print.taken || "") ||
-    notes !== (print.notes || "")
-  );
-  function leave() {
-    if (dirty) discard.current.showModal();
-    else close();
+
+  // Every way out asks first. Back uses the same dialog as the buttons.
+  function leave(action = close) {
+    leaveBy.current = action;
+    if (dirty) discard.current.open();
+    else action();
   }
+  useLeaveGuard((proceed) => {
+    // A scan session asks about all of its prints at once.
+    if (session) return false;
+    // Same as the disabled Archive button while something is being saved.
+    if (busy) return true;
+    if (dirty) leave(proceed);
+    return dirty;
+  });
   useEffect(() => {
     if (!dirty && !busy) return;
     const warn = (event) => {
@@ -129,16 +169,25 @@ export function Editor({
   // Set initial focus before the first paint so it cannot interrupt typing.
   useLayoutEffect(() => {
     window.scrollTo(0, 0);
-    h.current.focus({ preventScroll: true });
+    // Repeated presses of Next keep their focus. The pager restores it.
+    if (!pager?.[pager.turned]) heading.current.focus({ preventScroll: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only on arrival
   }, []);
+  // Opening or closing the photo edit replaces these buttons.
+  const toolsShown = useRef(reopened);
+  useLayoutEffect(() => {
+    if (toolsShown.current === reopened) return;
+    toolsShown.current = reopened;
+    tools.current.querySelector("button")?.focus({ preventScroll: true });
+  }, [reopened]);
   useEffect(() => {
-    if (!isNew) return;
+    if (!source) return;
     let current = true;
     setPreview(null);
     setFault("");
     // Archive thumbnails and duplicate detection are only needed on save.
     async function preparePreview() {
-      const { output } = await developScan(print.small, edit);
+      const { output } = await developScan(source.small, edit);
       if (current) return toJpeg(output);
     }
     preparePreview().then(
@@ -154,19 +203,24 @@ export function Editor({
     };
     // edit is rebuilt on every render from the four values listed here.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isNew, print.small, turns, enhance, crop, adjustments]);
+  }, [source, turns, enhance, crop, adjustments]);
   const src =
     side === "back"
       ? back
         ? reverse
         : photoPath(print, "back")
-      : isNew
+      : source
         ? scanPreview
         : photoPath(print, "scan");
-  function save(e) {
+
+  function submit(e) {
     e.preventDefault();
-    if ((isNew && !preview) || e.currentTarget.querySelector("dialog[open]"))
+    if ((source && !preview) || e.currentTarget.querySelector("dialog[open]"))
       return;
+    if (movedFaces.lost.length) names.current.open();
+    else save();
+  }
+  function save() {
     setWorking("save");
     run(async () => {
       if (!title.trim()) throw new Error("Give the print a title.");
@@ -178,73 +232,103 @@ export function Editor({
         notes,
       }))
         data.set(k, v);
-      if (isNew) {
-        const bitmap = await openImage(print.file);
+      if (isNew || photoChanged) {
+        const bitmap = await openImage(source.file);
         try {
           const { scan, thumb } = await renderScan(bitmap, edit);
-          data.set("original", print.file);
           data.set("scan", scan);
           data.set("thumb", thumb);
         } finally {
           bitmap.close();
         }
-      } else data.set("version", print.version);
-      if (faces)
+      }
+      if (isNew) data.set("original", print.file);
+      else data.set("version", print.version);
+      if (faces || (photoChanged && named.length))
         data.set(
           "faces",
           JSON.stringify(
-            faces
-              .filter((f) => f.person.trim())
-              .map(({ person, descriptor, box }) => ({
-                person,
-                descriptor,
-                box,
-              })),
+            movedFaces.kept.map(({ person, descriptor, box }) => ({
+              person,
+              descriptor,
+              box,
+            })),
           ),
         );
       if (back) data.set("back", back);
       if (print.transfer) data.set("phoneTransfer", print.transfer);
-      saved(await api("prints", data), alternate, carry, turns);
+      await saved(await api("prints", data), alternate, carry, turns);
     });
   }
-  function copyOriginal() {
-    setWorking("copy");
+  function editPhoto() {
+    setWorking("photo");
     run(async () => {
-      async function read(kind) {
-        const response = await fetch(photoPath(print, kind));
-        if (!response.ok)
-          throw new Error("Could not open the " + kind + ". Try again.");
-        return response.blob();
-      }
-      const front = await read("original");
-      const copy = await turnUpright(
-        await preparePrint(front, title.slice(0, 153) + " (copy)", taken),
-      );
-      const receivedBack = print.hasBack ? await read("back") : null;
-      if (receivedBack) (await openImage(receivedBack)).close();
-      editCopy({ ...copy, copy: true, receivedBack, notes });
-    });
-  }
-  function readWriting(provider) {
-    setWorking(provider);
-    setSuggestion("");
-    run(async () => {
-      const blob =
-        back || (await (await fetch(photoPath(print, "back"))).blob());
-      const bitmap = await openImage(blob);
+      const [original, scan, people] = await Promise.all([
+        readPhoto(print, "original"),
+        readPhoto(print, "scan"),
+        print.people ? api("people") : [],
+      ]);
+      const photo = await preparePrint(original, title, taken);
+      const bitmap = await openImage(scan);
       try {
-        const result = await api(
-          provider,
-          await toJpeg(scaled(bitmap, 1200), 0.85),
-        );
-        setSuggestion(result.text);
+        const found = await findEdit(photo, bitmap);
+        setCrop(found?.corners ?? fullFrame);
+        setTurns(found?.turns ?? 0);
+        setEnhance(found?.enhance ?? "natural");
+        setAdjustments({});
+        setTriedCrop(false);
+        setSide("front");
+        setReopened({
+          ...photo,
+          edit: found,
+          faces: people.filter((face) => face.id === print.id),
+        });
       } finally {
         bitmap.close();
       }
     });
   }
+  function copyOriginal() {
+    setWorking("copy");
+    run(async () => {
+      const front = await readPhoto(print, "original");
+      const copy = await turnUpright(
+        await preparePrint(front, title.slice(0, 153) + " (copy)", taken),
+      );
+      const receivedBack = print.hasBack
+        ? await readPhoto(print, "back")
+        : null;
+      if (receivedBack) (await openImage(receivedBack)).close();
+      editCopy({ ...copy, copy: true, receivedBack, notes });
+    });
+  }
+  function downloadScan() {
+    setWorking("scan");
+    run(async () => {
+      const file = await withDetails(await readPhoto(print, "scan"), print);
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(file);
+      link.download = print.title + "-scan.jpg";
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+    });
+  }
+
+  const enhanceButton = (
+    <Enhance
+      image={source?.small}
+      edit={edit}
+      disabled={busy}
+      frontOnly={side === "back"}
+      onApply={(preset, values) => {
+        setSide("front");
+        setEnhance(preset);
+        setAdjustments(values);
+      }}
+    />
+  );
   return (
-    <form className="editor" onSubmit={save}>
+    <form className="editor" onSubmit={submit}>
       <div className="editor-top">
         <div className={"editor-row" + (isNew ? " edit-draft" : "")}>
           {!session && (
@@ -252,7 +336,7 @@ export function Editor({
               className="plain"
               type="button"
               disabled={busy}
-              onClick={leave}
+              onClick={() => leave()}
             >
               <ArrowLeft /> Archive
             </button>
@@ -260,19 +344,15 @@ export function Editor({
           {!!(session || !isNew) && (
             <button
               className="delete-print"
-              ref={deleteTrigger}
               type="button"
               disabled={busy}
-              onClick={() => {
-                deletion.setError("");
-                remove.current.showModal();
-              }}
+              onClick={(e) => remove.current.open(e.currentTarget)}
             >
               <Trash2 />
               Delete
             </button>
           )}
-          <h1 ref={h} tabIndex="-1">
+          <h1 ref={heading} tabIndex="-1">
             {session
               ? "Review print"
               : print.copy
@@ -281,103 +361,44 @@ export function Editor({
                   ? "Add a print"
                   : "Print details"}
           </h1>
-          {!!isNew && (
-            <Enhance
-              image={print.small}
-              edit={edit}
-              disabled={busy}
-              frontOnly={side === "back"}
-              onApply={(preset, values) => {
-                setSide("front");
-                setEnhance(preset);
-                setAdjustments(values);
-              }}
-            />
-          )}
+          {!!isNew && enhanceButton}
           <button
             type="submit"
             className="primary"
-            disabled={busy || notes.length > 8000 || (isNew && !preview)}
+            disabled={busy || notes.length > 8000 || !!(source && !preview)}
           >
             {busy && working === "save" ? "Saving…" : saveLabel}
           </button>
         </div>
         {!!error && <p role="alert">{error}</p>}
       </div>
-      <dialog className="discard" ref={discard} aria-labelledby="discard-title">
-        <h2 id="discard-title">Discard your changes?</h2>
-        <p>
-          {isNew
-            ? "This print has not been saved."
-            : "Your last saved version will stay in the archive."}
-        </p>
-        <div className="controls">
-          <button
-            className="primary"
-            type="button"
-            onClick={() => discard.current.close()}
-          >
-            Keep editing
-          </button>
-          <button type="button" onClick={close}>
-            Discard changes
-          </button>
-        </div>
-      </dialog>
+      <DiscardDialog
+        ref={discard}
+        isNew={isNew}
+        discard={() => leaveBy.current()}
+      />
       {!!(session || !isNew) && (
-        <dialog
-          className="discard delete-dialog"
+        <DeleteDialog
           ref={remove}
-          aria-labelledby="remove-title"
-          onCancel={(e) => {
-            if (deletion.busy) e.preventDefault();
+          print={print}
+          session={session}
+          hasBack={hasBack}
+          dirty={dirty}
+          remove={async () => {
+            if (session) return close();
+            await moved(
+              await api("prints/" + print.id + "/trash", String(print.version)),
+            );
           }}
-          onClose={() => deleteTrigger.current?.focus({ preventScroll: true })}
-        >
-          <h2 id="remove-title">
-            {session ? "Delete this scan?" : "Move print to Trash?"}
-          </h2>
-          <p>
-            {session ? (
-              <>
-                This removes {hasBack ? "both sides" : "the unsaved scan"} and
-                any edits from this session.
-                {session.phone
-                  ? " Your camera roll stays unchanged."
-                  : " Your source files stay on your computer."}
-              </>
-            ) : (
-              <>
-                Move “{print.title}”{print.hasBack ? " and its back" : ""} to
-                Trash? You can restore it from Trash.
-                {!!dirty && " Unsaved changes will be lost."}
-              </>
-            )}
-          </p>
-          {!!deletion.error && <p role="alert">{deletion.error}</p>}
-          <div className="controls">
-            <button
-              type="button"
-              disabled={deletion.busy}
-              onClick={() => remove.current.close()}
-            >
-              {session ? "Keep editing" : "Keep print"}
-            </button>
-            <button
-              className="delete-print"
-              type="button"
-              disabled={deletion.busy}
-              onClick={deletePrint}
-            >
-              <Trash2 />
-              {deletion.busy
-                ? "Removing…"
-                : session
-                  ? "Delete scan"
-                  : "Move to Trash"}
-            </button>
-          </div>
-        </dialog>
+        />
+      )}
+      {!isNew && (
+        <NamesDialog
+          ref={names}
+          lost={movedFaces.lost}
+          known={!!before}
+          save={save}
+        />
       )}
       {!!session && (
         <p className="session-progress" role="status">
@@ -419,7 +440,7 @@ export function Editor({
                 </button>
               ))}
             <Picker
-              onFile={(file) => {
+              onFiles={([file]) => {
                 setWorking("back");
                 run(async () => {
                   (await openImage(file)).close();
@@ -433,20 +454,30 @@ export function Editor({
               {hasBack ? "Replace back" : "Add back of print"}
             </Picker>
           </fieldset>
-          <PrintPreview src={src} side={side} fault={fault} />
+          <div className="photo">
+            <PrintPreview src={src} side={side} fault={fault} />
+            {!!pager && (
+              <Pager
+                pager={pager}
+                turned={pager.turned}
+                disabled={busy}
+                leave={leave}
+              />
+            )}
+          </div>
           {side === "back" && !!(back && print.hasBack) && (
             <p className="crop-result" role="status">
               Saving replaces the back already in your archive. To keep the old
               one, download Original below first.
             </p>
           )}
-          {!!isNew &&
+          {!!source &&
             side === "front" &&
             !!preview &&
-            !!(triedCrop || adjusted) && (
+            !!(triedCrop || adjusted || reopened) && (
               <p className="crop-result" role="status">
                 {cropped
-                  ? crop === print.corners
+                  ? crop === source.corners
                     ? "Auto crop applied"
                     : "Custom crop applied"
                   : "Full photo"}
@@ -466,10 +497,20 @@ export function Editor({
                     No clear edges found. Use Adjust crop to mark the corners.
                   </span>
                 )}
+                {!!reopened && (
+                  <span>
+                    {" "}
+                    {!before
+                      ? "The earlier crop and colors are not stored, so this starts again from your original photo."
+                      : !before.enhance
+                        ? "The earlier colors are not stored, so they start again from your original photo."
+                        : "You are editing from your original photo, which never changes."}
+                  </span>
+                )}
               </p>
             )}
-          <div className="controls">
-            {!!isNew && side === "front" && (
+          <div className="controls" ref={tools}>
+            {!!source && side === "front" && (
               <>
                 {!!(detected || cropped || !triedCrop) && (
                   <button
@@ -477,14 +518,16 @@ export function Editor({
                     type="button"
                     onClick={() => {
                       setTriedCrop(true);
-                      setCrop(cropped || !detected ? fullFrame : print.corners);
+                      setCrop(
+                        cropped || !detected ? fullFrame : source.corners,
+                      );
                     }}
                   >
                     <ScanLine /> {cropped ? "Full photo" : "Auto crop"}
                   </button>
                 )}
                 <CropEditor
-                  image={print.small}
+                  image={source.small}
                   corners={crop}
                   turns={turns}
                   disabled={busy}
@@ -500,10 +543,38 @@ export function Editor({
                 >
                   <RotateCw /> Rotate
                 </button>
+                {!!reopened && (
+                  <>
+                    {enhanceButton}
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => setReopened(null)}
+                    >
+                      <Undo2 /> Keep saved scan
+                    </button>
+                  </>
+                )}
               </>
             )}
-            {!isNew && (
+            {!source && (
               <>
+                {side === "front" && (
+                  <button type="button" onClick={editPhoto} disabled={busy}>
+                    <SquarePen />{" "}
+                    {busy && working === "photo"
+                      ? "Opening original…"
+                      : "Edit photo"}
+                  </button>
+                )}
+                {side === "front" && !dirty && (
+                  <button type="button" onClick={copyOriginal} disabled={busy}>
+                    <Copy />{" "}
+                    {busy && working === "copy"
+                      ? "Opening original…"
+                      : "Edit a copy"}
+                  </button>
+                )}
                 <a
                   href={photoPath(
                     print,
@@ -514,25 +585,14 @@ export function Editor({
                   <Download /> Original
                 </a>
                 {side === "front" && (
-                  <a
-                    href={photoPath(print, "scan")}
-                    download={title + "-scan.jpg"}
-                  >
+                  <button type="button" onClick={downloadScan} disabled={busy}>
                     <Download /> Scan
-                  </a>
-                )}
-                {side === "front" && !dirty && (
-                  <button type="button" onClick={copyOriginal} disabled={busy}>
-                    <Copy />{" "}
-                    {busy && working === "copy"
-                      ? "Opening original…"
-                      : "Edit a copy"}
                   </button>
                 )}
               </>
             )}
           </div>
-          {!isNew && side === "front" && (
+          {!source && side === "front" && (
             <Restoration print={print} disabled={busy} />
           )}
         </section>
@@ -546,15 +606,7 @@ export function Editor({
               onChange={(e) => setTitle(e.target.value)}
             />
           </label>
-          <label>
-            Date or year
-            <input
-              maxLength={60}
-              placeholder="Summer 1978"
-              value={taken}
-              onChange={(e) => setTaken(e.target.value)}
-            />
-          </label>
+          <DateField value={taken} onChange={setTaken} />
           {!!session && (
             <label className="carry">
               <input
@@ -583,54 +635,22 @@ export function Editor({
               onRename={() => setNamesEdited(true)}
               run={run}
               busy={busy}
+              editing={photoChanged}
             />
           )}
           {!!hasBack && !!(ai || ollama) && (
-            <section className="ai">
-              {!!ollama && (
-                <>
-                  <p>
-                    Read a preview of the back using your Ollama model ({ollama}
-                    ).
-                  </p>
-                  <button type="button" onClick={() => readWriting("ollama")}>
-                    {busy && working === "ollama"
-                      ? "Reading…"
-                      : "Read with Ollama"}
-                  </button>
-                </>
-              )}
-              {!!ai && (
-                <>
-                  <p>
-                    Transcription sends a preview of the back to OpenAI using
-                    your key. API charges may apply.
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => readWriting("transcribe")}
-                  >
-                    {busy && working === "transcribe"
-                      ? "Reading…"
-                      : "Send preview to OpenAI"}
-                  </button>
-                </>
-              )}
-              {!!suggestion && (
-                <>
-                  <p className="suggestion">{suggestion}</p>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setNotes([notes, suggestion].filter(Boolean).join("\n"));
-                      setSuggestion("");
-                    }}
-                  >
-                    Append to notes
-                  </button>
-                </>
-              )}
-            </section>
+            <Writing
+              ai={ai}
+              ollama={ollama}
+              openBack={() => back || readPhoto(print, "back")}
+              suggestion={suggestion}
+              setSuggestion={setSuggestion}
+              append={(text) =>
+                setNotes([notes, text].filter(Boolean).join("\n"))
+              }
+              run={run}
+              busy={busy}
+            />
           )}
           {notes.length > 8000 && (
             <p role="alert">Shorten your notes to 8,000 characters.</p>
@@ -646,7 +666,11 @@ export function Editor({
             </label>
           )}
           {!!isNew && !session && (
-            <button className="plain cancel" type="button" onClick={leave}>
+            <button
+              className="plain cancel"
+              type="button"
+              onClick={() => leave()}
+            >
               Cancel
             </button>
           )}

@@ -1,135 +1,170 @@
-import React, { useState, useEffect, useRef } from "react";
-import {
-  Plus,
-  Smartphone,
-  CalendarDays,
-  FolderInput,
-  Trash2,
-  HardDrive,
-  ArrowLeft,
-  Search,
-  ArrowRight,
-  Layers,
-  Check,
-} from "lucide-react";
+import React, {
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
+import { HardDrive, Trash2 } from "lucide-react";
 import { useAsyncAction } from "./useAsyncAction.js";
-import { preparePrint, api, photoPath } from "./client.js";
-import { Import, Export } from "./Transfer.jsx";
+import { preparePrint, api } from "./client.js";
+import { close, open, replace, useRoute } from "./navigation.js";
+import { findPrints } from "./search.js";
+import { buildTimeline } from "./timeline.js";
+import { Archive } from "./Archive.jsx";
+import { Backup } from "./Backup.jsx";
 import { Editor } from "./Editor.jsx";
-import { Picker } from "./Picker.jsx";
-import { TrashDialog } from "./TrashDialog.jsx";
+import { Footer } from "./Footer.jsx";
+import { Import } from "./Transfer.jsx";
 import { ScanSession } from "./ScanSession.jsx";
 import { Timeline } from "./Timeline.jsx";
-import { Backup } from "./Backup.jsx";
+import { Trash } from "./Trash.jsx";
+
+const everything = { query: "", filter: "all", sort: "recent" };
+const titles = {
+  archive: "Print archive",
+  timeline: "Family timeline",
+  trash: "Trash",
+  import: "Import prints",
+  add: "Add a print",
+  scan: "Scan a batch",
+  print: "Print details",
+};
 
 export function App() {
+  const route = useRoute();
   const [session, setSession] = useState(null);
-  const [timeline, setTimeline] = useState(null);
-  const [importing, setImporting] = useState(false),
-    [trash, setTrash] = useState(false);
-  const [trashAction, setTrashAction] = useState(null);
-  const listHeading = useRef(null);
-  const moved = (p) => {
-    setCatalog((c) => ({
-      ...c,
-      prints: c.prints.map((x) => (x.id === p.id ? p : x)),
-    }));
-    exit();
-    clearFilters();
-    setMessage(p.removed ? "Moved to Trash." : "Print restored.");
-    setTrashAction(null);
-    if (!p.removed) listHeading.current?.focus();
-    setTimeline(null);
-  };
-  const [filter, setFilter] = useState("all");
-  const [sort, setSort] = useState("recent");
-  const [catalog, setCatalog] = useState(null),
-    [print, setPrint] = useState(null);
-  const [query, setQuery] = useState(""),
-    [message, setMessage] = useState("");
+  const [draft, setDraft] = useState(null);
+  const [timeline, setTimeline] = useState({});
+  const [search, setSearch] = useState(everything);
+  const [last, setLast] = useState("");
+  const [turned, setTurned] = useState("");
+  const [catalog, setCatalog] = useState(null);
+  const [message, setMessage] = useState("");
   const { busy, error, run } = useAsyncAction();
   const [upgrading, setUpgrading] = useState(null);
-  const load = () =>
-    run(async () => {
-      for (;;) {
-        try {
-          const next = await api("prints");
-          setCatalog(next);
-          return next;
-        } catch (e) {
-          // Archives from earlier versions are copied once into a faster file.
-          if (!e.upgrading) throw e;
-          setUpgrading(e.upgrading);
-          await new Promise((resolve) => setTimeout(resolve, 1000));
+
+  // A reload drops drafts and sessions. Their place in the history stays.
+  const lost =
+    (route.view === "add" && !draft) || (route.view === "scan" && !session);
+  const view = lost ? "archive" : route.view;
+  const active = useMemo(
+    () => catalog?.prints.filter((p) => !p.removed) || [],
+    [catalog],
+  );
+  const removed = useMemo(
+    () => catalog?.prints.filter((p) => p.removed) || [],
+    [catalog],
+  );
+  // Keep typing ahead of a large grid.
+  const settled = useDeferredValue(search);
+  const visible = useMemo(() => findPrints(active, settled), [active, settled]);
+  const print = view === "print" && active.find((p) => p.id === route.id);
+
+  const load = useCallback(
+    () =>
+      run(async () => {
+        for (;;) {
+          try {
+            setCatalog(await api("prints"));
+            return;
+          } catch (e) {
+            // Archives from earlier versions are copied once into a faster file.
+            if (!e.upgrading) throw e;
+            setUpgrading(e.upgrading);
+            await new Promise((resolve) => setTimeout(resolve, 1000));
+          }
         }
-      }
-    });
-  function showTrash(open) {
-    clearFilters();
-    setMessage("");
-    setTrash(open);
-    load();
-    listHeading.current?.focus();
-  }
-  function emptied({ deleted }) {
-    setCatalog((c) => ({ ...c, prints: c.prints.filter((p) => !p.removed) }));
-    setTrashAction(null);
-    clearFilters();
-    setMessage(
-      (deleted === 1 ? "1 print" : deleted + " prints") +
-        " permanently deleted.",
-    );
-    window.scrollTo(0, 0);
-    listHeading.current?.focus();
-  }
+      }),
+    [run],
+  );
   useEffect(() => {
     load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on opening
-  }, []);
-  function add(getFile, name, date) {
-    run(async () => setPrint(await preparePrint(await getFile(), name, date)));
-  }
+  }, [load]);
+  useEffect(() => {
+    if (lost) replace("archive");
+  }, [lost]);
+  useEffect(() => {
+    // Also after a reload or an opened address, so the list can return to it.
+    if (view === "print") setLast(route.id);
+  }, [view, route.id]);
+  useEffect(() => {
+    if (view !== "add") setDraft(null);
+    if (view !== "scan") setSession(null);
+    // Trash can change in another tab. Review it as it is now.
+    if (view === "trash") load();
+  }, [view, load]);
+  const name = print ? print.title : titles[view];
+  useEffect(() => {
+    document.title = name + " · PixlBox Community";
+  }, [name]);
+
+  const clearFilters = () => setSearch(({ sort }) => ({ ...everything, sort }));
+  const merge = useCallback(
+    (changed) =>
+      setCatalog((c) => {
+        const byId = new Map(changed.map((p) => [p.id, p]));
+        return { ...c, prints: c.prints.map((p) => byId.get(p.id) || p) };
+      }),
+    [],
+  );
   function record(p) {
-    setCatalog((current) => ({ ...current, prints: [p, ...current.prints] }));
+    setCatalog((c) => ({ ...c, prints: [p, ...c.prints] }));
   }
-  function start(mode, count = 0) {
+  function go(next) {
+    setMessage("");
+    setLast("");
+    open(next);
+  }
+  function start(mode, { count = 0, files = [], navigate = open } = {}) {
     clearFilters();
     setMessage("");
-    setSession({ mode, count });
+    setLast("");
+    setSession({ mode, count, files });
+    navigate("scan");
   }
-  const active = catalog?.prints.filter((p) => !p.removed) || [];
-  const removed = catalog?.prints.filter((p) => p.removed) || [];
-  const visible = (trash ? removed : active).filter(
-    (p) =>
-      (trash ||
-        filter === "all" ||
-        (filter === "paired" && p.hasBack) ||
-        (filter === "front" && !p.hasBack) ||
-        (filter === "undated" && !p.taken?.trim())) &&
-      query
-        .toLowerCase()
-        .trim()
-        .split(/\s+/)
-        .every((word) =>
-          [p.title, p.taken, p.notes, p.people || ""]
-            .join(" ")
-            .toLowerCase()
-            .includes(word),
-        ),
-  );
-  if (sort === "title")
-    visible.sort((a, b) =>
-      a.title.localeCompare(b.title, undefined, { numeric: true }),
-    );
-  const clearFilters = () => {
-    setQuery("");
-    setFilter("all");
-  };
-  const exit = () => {
-    setPrint(null);
+  function add(getFile, title, date) {
+    run(async () => {
+      const prepared = await preparePrint(await getFile(), title, date);
+      setMessage("");
+      setDraft(prepared);
+      open("add");
+    });
+  }
+  function choose(files) {
+    if (files.length > 1) start("files", { files });
+    else add(() => files[0]);
+  }
+  const openPrint = useCallback((p) => {
     setMessage("");
-    window.scrollTo(0, 0);
-  };
+    setTurned("");
+    open("print", { id: p.id });
+  }, []);
+
+  // Next and Previous follow the list the print was opened from.
+  const order = useMemo(() => {
+    if (!print) return [];
+    if (route.from !== "timeline") return visible;
+    const { groups } = buildTimeline(active, timeline);
+    return [...groups.values()].flat().map((entry) => entry.print);
+  }, [print, route.from, visible, active, timeline]);
+  const position = print ? order.indexOf(print) : -1;
+  const pager = position >= 0 &&
+    order.length > 1 && {
+      position: position + 1,
+      total: order.length,
+      previous: order[position - 1],
+      next: order[position + 1],
+      turned,
+      turn(direction, id) {
+        setTurned(direction);
+        // One entry for the whole run, so Back returns to the list.
+        replace("print", { id, from: route.from });
+      },
+    };
+  const leavePrint = () => close(route.from || "archive");
+
+  const home = view === "archive" || view === "trash";
   return (
     <>
       <header>
@@ -139,359 +174,201 @@ export function App() {
           <small>
             <HardDrive /> Local archive
           </small>
-          {!!catalog && !session && !print && !importing && !timeline && (
-            <Backup disabled={busy} />
+          {!!catalog && !!home && (
+            <div className="bar-tools">
+              {view === "archive" && (
+                <button
+                  type="button"
+                  className="plain"
+                  disabled={busy}
+                  onClick={() => go("trash")}
+                >
+                  <Trash2 /> <b>Trash</b> ({removed.length})
+                </button>
+              )}
+              <Backup disabled={busy} />
+            </div>
           )}
         </div>
       </header>
       <main className="wrap">
-        {session ? (
+        {view === "import" ? (
+          <Import
+            startBatch={() => start("files", { navigate: replace })}
+            imported={load}
+            close={() => close()}
+          />
+        ) : !catalog ? (
+          <Opening
+            busy={busy}
+            error={error}
+            upgrading={upgrading}
+            retry={load}
+          />
+        ) : view === "scan" ? (
           <ScanSession
             initial={session}
             Editor={Editor}
             catalog={catalog}
             saved={record}
             close={(count) => {
-              setSession(null);
               setMessage(count ? count + " saved locally." : "");
-              window.scrollTo(0, 0);
+              close();
             }}
           />
-        ) : importing ? (
-          <Import
-            startBatch={() => {
-              setImporting(false);
-              start("files");
-            }}
-            close={() => {
-              setImporting(false);
-              setCatalog(null);
-              clearFilters();
-              setMessage("");
-              load();
-            }}
-          />
-        ) : print ? (
+        ) : view === "add" || print ? (
           <Editor
-            key={print.id}
-            editCopy={setPrint}
-            print={print}
+            key={draft && view === "add" ? draft.id : print.id}
+            print={view === "add" ? draft : print}
+            pager={view === "print" && pager}
+            editCopy={(copy) => {
+              setDraft(copy);
+              replace("add");
+            }}
             ai={catalog.ai}
             ollama={catalog.ollama}
-            moved={moved}
-            close={exit}
-            saved={(p, next) => {
-              setCatalog({
-                ...catalog,
-                prints: print.file
-                  ? [p, ...catalog.prints]
-                  : catalog.prints.map((x) => (x.id === p.id ? p : x)),
-              });
-              exit();
-              if (print.file) clearFilters();
-              if (next) start("files", 1);
-              else setMessage("Saved “" + p.title + "” locally.");
+            close={view === "add" ? () => close() : leavePrint}
+            moved={async (p) => {
+              // Land beside the gap the print leaves behind.
+              setLast((pager.next || pager.previous)?.id || "");
+              await leavePrint();
+              merge([p]);
+              setMessage("Moved to Trash.");
+            }}
+            saved={async (p, next) => {
+              if (view === "print") {
+                await leavePrint();
+                merge([p]);
+              } else {
+                record(p);
+                clearFilters();
+                setLast("");
+                if (next)
+                  return start("files", { count: 1, navigate: replace });
+                await close();
+              }
+              setMessage("Saved “" + p.title + "” locally.");
             }}
           />
-        ) : timeline ? (
+        ) : view === "print" ? (
+          <section className="missing">
+            <h1>This print isn’t in your archive</h1>
+            <p>
+              {removed.some((p) => p.id === route.id)
+                ? "It is in Trash. Open Trash to see or restore it."
+                : "It may have been deleted, or this link is from another archive."}
+            </p>
+            <div className="controls">
+              <button type="button" className="primary" onClick={() => close()}>
+                Go to your archive
+              </button>
+            </div>
+          </section>
+        ) : view === "timeline" ? (
           <Timeline
             prints={active}
             filters={timeline}
             onChange={setTimeline}
             message={message}
+            last={last}
             open={(p) => {
-              setPrint(p);
               setMessage("");
+              setTurned("");
+              open("print", { id: p.id, from: "timeline" });
             }}
+            close={() => close()}
+          />
+        ) : view === "trash" ? (
+          <Trash
+            removed={removed}
+            busy={busy}
+            error={error}
+            message={message}
+            setMessage={setMessage}
+            reload={load}
+            restored={(p) => merge([p])}
+            emptied={() =>
+              setCatalog((c) => ({
+                ...c,
+                prints: c.prints.filter((p) => !p.removed),
+              }))
+            }
             close={() => {
-              setTimeline(null);
               setMessage("");
-              window.scrollTo(0, 0);
+              close();
             }}
           />
         ) : (
-          <>
-            {!!error && (
-              <p role="alert">
-                {error}{" "}
-                {!!(!catalog || trash) && <button onClick={load}>Retry</button>}
-              </p>
-            )}
-            {!catalog && !!busy && !upgrading && (
-              <p role="status">Opening your archive…</p>
-            )}
-            {!catalog && !!busy && !!upgrading && (
-              <section className="upgrading">
-                <h1>Updating your archive</h1>
-                <p>
-                  This happens once and makes large archives open quickly. Your
-                  current archive file is kept as a separate copy.
-                </p>
-                <progress
-                  aria-label="Archive update"
-                  value={upgrading.done}
-                  max={upgrading.total}
-                />
-                <p role="status">
-                  {upgrading.done} of {upgrading.total} prints
-                </p>
-              </section>
-            )}
-            {!!catalog && (
-              <>
-                <div className="heading">
-                  <h1 ref={listHeading} tabIndex={-1}>
-                    {trash ? "Trash" : "Print archive"}
-                  </h1>
-                  <div className="controls">
-                    {!trash && !!active.length && (
-                      <button
-                        disabled={busy}
-                        onClick={() => {
-                          setMessage("");
-                          setTimeline({});
-                        }}
-                      >
-                        <CalendarDays />
-                        Timeline
-                      </button>
-                    )}
-                    <button disabled={busy} onClick={() => showTrash(!trash)}>
-                      {trash ? (
-                        <>
-                          <ArrowLeft />
-                          Archive
-                        </>
-                      ) : (
-                        <>
-                          <Trash2 />
-                          Trash ({removed.length})
-                        </>
-                      )}
-                    </button>
-                    {!!trash && !!removed.length && (
-                      <button
-                        className="delete-print"
-                        aria-haspopup="dialog"
-                        disabled={
-                          busy || !!error || visible.length !== removed.length
-                        }
-                        onClick={(e) =>
-                          setTrashAction({ trigger: e.currentTarget })
-                        }
-                      >
-                        <Trash2 /> Empty Trash
-                      </button>
-                    )}
-                    {!trash && (
-                      <button
-                        disabled={busy}
-                        onClick={() => setImporting(true)}
-                      >
-                        <FolderInput /> Import
-                      </button>
-                    )}
-                    {!trash && (
-                      <button disabled={busy} onClick={() => start("phone")}>
-                        <Smartphone />
-                        Scan with phone
-                      </button>
-                    )}
-                    {!trash && !!active.length && (
-                      <Picker
-                        primary
-                        disabled={busy}
-                        onFile={(f) => add(() => f)}
-                      >
-                        <Plus /> Add print
-                      </Picker>
-                    )}
-                  </div>
-                </div>
-                {!!catalog.recovery && !trash && (
-                  <p className="trash-help" role="status">
-                    Archive updated. Your previous archive file is in the data
-                    folder under “{catalog.recovery}”. Once your photos look
-                    right and you have a backup, you can delete it to free
-                    space.
-                  </p>
-                )}
-                {!!message && (
-                  <p className="saved" role="status">
-                    <Check />
-                    {message}
-                  </p>
-                )}
-                {!!trash && !!removed.length && (
-                  <p className="trash-help">
-                    Open a print to preview or restore it. Prints stay here
-                    until you restore them or empty Trash.
-                  </p>
-                )}
-                {!!trashAction && (
-                  <TrashDialog
-                    print={trashAction.print}
-                    removed={removed}
-                    close={(changed) => {
-                      setTrashAction(null);
-                      if (changed) showTrash(true);
-                      else trashAction.trigger.focus({ preventScroll: true });
-                    }}
-                    restored={moved}
-                    emptied={emptied}
-                  />
-                )}
-                {trash && !removed.length ? (
-                  !busy &&
-                  !error && (
-                    <section className="trash-empty">
-                      <Trash2 />
-                      <h2>Trash is empty</h2>
-                      <p>
-                        Prints you delete from your archive will appear here.
-                      </p>
-                    </section>
-                  )
-                ) : !trash && active.length === 0 ? (
-                  <section className="empty">
-                    <div className="stack" aria-hidden="true">
-                      <img src="/cover.jpg" alt="" />
-                      <img src="/outing.jpg" alt="" />
-                      <img src="/place.jpg" alt="" />
-                    </div>
-                    <div className="intro">
-                      <h2>Keep both sides of the story.</h2>
-                      <p>
-                        Start with a photo or scan of the front. Add the back if
-                        you have it. Both sides stay on this computer.
-                      </p>
-                      <Picker
-                        primary
-                        disabled={busy}
-                        onFile={(f) => add(() => f)}
-                      >
-                        <Plus /> Add your first print
-                      </Picker>
-                      <button
-                        className="plain"
-                        disabled={busy}
-                        onClick={() =>
-                          add(
-                            async () =>
-                              new File(
-                                [await (await fetch("/place.jpg")).blob()],
-                                "place.jpg",
-                                { type: "image/jpeg" },
-                              ),
-                            "Mount Sneffels, Colorado",
-                            "October 1940",
-                          )
-                        }
-                      >
-                        Try a sample print <ArrowRight />
-                      </button>
-                    </div>
-                  </section>
-                ) : (
-                  <>
-                    <div className="toolbar">
-                      <label className="search">
-                        <Search />
-                        <input
-                          type="search"
-                          aria-label={trash ? "Search Trash" : "Search archive"}
-                          value={query}
-                          onChange={(e) => setQuery(e.target.value)}
-                          placeholder="Search names, dates or notes"
-                        />
-                      </label>
-                      {!trash && (
-                        <>
-                          <select
-                            aria-label="Filter prints"
-                            value={filter}
-                            onChange={(e) => setFilter(e.target.value)}
-                          >
-                            <option value="all">All prints</option>
-                            <option value="paired">Front and back</option>
-                            <option value="front">Front only</option>
-                            <option value="undated">Missing date</option>
-                          </select>
-                          <select
-                            aria-label="Sort prints"
-                            value={sort}
-                            onChange={(e) => setSort(e.target.value)}
-                          >
-                            <option value="recent">Newest added</option>
-                            <option value="title">Title A–Z</option>
-                          </select>
-                        </>
-                      )}
-                      <small role="status">
-                        {visible.length}{" "}
-                        {visible.length === 1 ? "print" : "prints"}
-                      </small>
-                    </div>
-                    {!trash && visible.length > 0 && (
-                      <Export prints={visible} total={active.length} />
-                    )}
-                    {!!trash && visible.length !== removed.length && (
-                      <button className="plain" onClick={clearFilters}>
-                        Clear search to see all of Trash
-                      </button>
-                    )}
-                    <section className="grid" aria-label="Prints">
-                      {visible.map((p) => (
-                        <button
-                          disabled={busy}
-                          key={p.id}
-                          aria-haspopup={trash ? "dialog" : undefined}
-                          onClick={(e) =>
-                            trash
-                              ? setTrashAction({
-                                  print: p,
-                                  trigger: e.currentTarget,
-                                })
-                              : setPrint(p)
-                          }
-                        >
-                          <img
-                            src={photoPath(p, "thumb")}
-                            alt=""
-                            loading="lazy"
-                          />
-                          <strong>{p.title}</strong>
-                          <small>
-                            {p.taken}{" "}
-                            {!!p.hasBack && (
-                              <span>
-                                <Layers /> Both sides
-                              </span>
-                            )}
-                          </small>
-                        </button>
-                      ))}
-                    </section>
-                    {!visible.length && (
-                      <div className="no-results">
-                        <p>No prints match your search.</p>
-                        {!trash && (
-                          <button onClick={clearFilters}>Clear filters</button>
-                        )}
-                      </div>
-                    )}
-                  </>
-                )}
-                {!!busy && (
-                  <p role="status">
-                    {trash ? "Checking Trash…" : "Preparing your print…"}
-                  </p>
-                )}
-              </>
-            )}
-          </>
+          <Archive
+            catalog={catalog}
+            active={active}
+            visible={visible}
+            search={search}
+            setSearch={setSearch}
+            clearFilters={clearFilters}
+            busy={busy}
+            error={error}
+            message={message}
+            setMessage={setMessage}
+            last={last}
+            openPrint={openPrint}
+            openTimeline={() => {
+              setTimeline({});
+              go("timeline");
+            }}
+            openImport={() => {
+              clearFilters();
+              go("import");
+            }}
+            scan={() => start("phone")}
+            choose={choose}
+            sample={() =>
+              add(
+                async () =>
+                  new File(
+                    [await (await fetch("/place.jpg")).blob()],
+                    "place.jpg",
+                    { type: "image/jpeg" },
+                  ),
+                "Mount Sneffels, Colorado",
+                "October 1940",
+              )
+            }
+            merge={merge}
+          />
         )}
       </main>
+      {!!catalog && !!(home || view === "timeline") && (
+        <Footer version={catalog.app?.version} />
+      )}
     </>
+  );
+}
+
+function Opening({ busy, error, upgrading, retry }) {
+  if (error)
+    return (
+      <p role="alert">
+        {error} <button onClick={retry}>Retry</button>
+      </p>
+    );
+  if (!busy) return null;
+  if (!upgrading) return <p role="status">Opening your archive…</p>;
+  return (
+    <section className="upgrading">
+      <h1>Updating your archive</h1>
+      <p>
+        This happens once and makes large archives open quickly. Your current
+        archive file is kept as a separate copy.
+      </p>
+      <progress
+        aria-label="Archive update"
+        value={upgrading.done}
+        max={upgrading.total}
+      />
+      <p role="status">
+        {upgrading.done} of {upgrading.total} prints
+      </p>
+    </section>
   );
 }
