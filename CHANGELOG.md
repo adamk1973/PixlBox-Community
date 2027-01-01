@@ -2,6 +2,22 @@
 
 Notable changes to PixlBox Community Edition. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions are early alphas, so keep separate copies of your original photographs.
 
+## [0.1.0-alpha.3] - 2027-01-01
+
+Scan paper photos with your phone and save them on your PC for free. Open PixlBox Community on Windows, choose **Scan with phone**, then **Show QR code**. Use your phone's camera to scan the code on the same private home Wi-Fi. Photograph the front and, if you like, the handwriting on the back. Review the scans on your PC and choose **Save & next**. No Cloud account is required.
+
+### What's changed since alpha.1
+
+- Send up to 25 prints ahead, adjust the crop, restore faded colors and save both sides together. Phone scanning works with the Windows app and the Node ZIP. Docker supports file import only.
+- Reopening an unchanged JPEG in Edge now shows the full picture even when the browser estimates its colors differently. PixlBox still asks before replacing a scan whose editing history is unknown.
+- Export scans with confirmed names, dates and notes. Keep a separate backup of your originals.
+
+### Before you update
+
+- Back up your archive and close the old app. On the first start after alpha.1, PixlBox makes and checks a copy and keeps the earlier file under **Restore points**. Allow free space equal to the size of your archive. Alpha.1 cannot open the updated file.
+- Open PixlBox from Start or its tray icon. The private link changes every time the app starts.
+- Use phone scanning only on a trusted private network. The local phone page uses HTTP. Check every crop before saving. See [Security and privacy](SECURITY.md#phone-scanning) and the [setup guide](README.md).
+
 ## [0.1.0-alpha.2] - 2027-01-01
 
 ### Before you update
@@ -61,5 +77,6 @@ Notable changes to PixlBox Community Edition. The format follows [Keep a Changel
 - Optional handwriting transcription with a local Ollama model or your own OpenAI key.
 - Node ZIP, unsigned Windows installer and x86-64 container image.
 
+[0.1.0-alpha.3]: https://github.com/adamk1973/PixlBox-Community/releases/tag/v0.1.0-alpha.3
 [0.1.0-alpha.2]: https://github.com/adamk1973/PixlBox-Community/releases/tag/v0.1.0-alpha.2
 [0.1.0-alpha.1]: https://github.com/adamk1973/PixlBox-Community/releases/tag/v0.1.0-alpha.1

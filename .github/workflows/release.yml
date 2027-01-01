@@ -90,6 +90,8 @@ jobs:
 
   image:
     needs: plan
+    outputs:
+      digest: ${{ steps.tested.outputs.digest }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -113,7 +115,10 @@ jobs:
             --label org.opencontainers.image.licenses=MIT \
             --output type=oci,dest=image.tar .
       - name: Test each platform from that file
+        id: tested
         run: |
+          tested=$(skopeo inspect --raw oci-archive:image.tar | sha256sum)
+          echo "digest=sha256:${tested%% *}" >> "$GITHUB_OUTPUT"
           image=ghcr.io/${GITHUB_REPOSITORY,,}:$VERSION
           for arch in amd64 arm64; do
             skopeo copy --override-os linux --override-arch "$arch" oci-archive:image.tar "docker-archive:$arch.tar:$image"
@@ -144,48 +149,10 @@ jobs:
           path: image.tar
           compression-level: 0
           if-no-files-found: error
-          retention-days: 1
+          retention-days: 30
 
-  publish-image:
-    needs: [plan, checks, windows, zip, image]
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: read
-      packages: write
-    outputs:
-      digest: ${{ steps.push.outputs.digest }}
-    env:
-      GH_TOKEN: ${{ github.token }}
-      VERSION: ${{ needs.plan.outputs.version }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: image
-          path: image
-      # A repeated job may find the image it pushed before. Accept only that one.
-      - name: Refuse a version that is already published
-        run: |
-          tested=$(skopeo inspect --raw oci-archive:image/image.tar | sha256sum)
-          TESTED="sha256:${tested%% *}" packaging/release/unused.sh tag release image
-      - name: Push exactly the tested file
-        id: push
-        run: |
-          image=ghcr.io/${GITHUB_REPOSITORY,,}:$VERSION
-          echo "$GH_TOKEN" | skopeo login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          skopeo copy --all --preserve-digests oci-archive:image/image.tar "docker://$image"
-          tested=$(skopeo inspect --raw oci-archive:image/image.tar | sha256sum)
-          pushed=$(skopeo inspect --raw "docker://$image" | sha256sum)
-          skopeo logout ghcr.io
-          [ "$tested" = "$pushed" ]
-          echo "digest=sha256:${pushed%% *}" >> "$GITHUB_OUTPUT"
-
-  # If only this job fails, use "Re-run failed jobs". The image is already public.
   draft:
-    needs: [plan, windows, publish-image]
+    needs: [plan, checks, windows, zip, image]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -195,7 +162,7 @@ jobs:
       GH_REPO: ${{ github.repository }}
       VERSION: ${{ needs.plan.outputs.version }}
       SIGNED: ${{ needs.windows.outputs.signed }}
-      DIGEST: ${{ needs.publish-image.outputs.digest }}
+      DIGEST: ${{ needs.image.outputs.digest }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -240,15 +207,9 @@ jobs:
             echo "Container image for x86-64 and ARM64: \`ghcr.io/${GH_REPO,,}:$VERSION@$DIGEST\`"
           } > notes.md
           cat notes.md
-      - name: Create the tag and a draft pre-release
+      - name: Stage the files without publishing a tag or image
         run: |
-          tag=$(gh api "repos/$GH_REPO/git/matching-refs/tags/v$VERSION" --jq ".[] | select(.ref == \"refs/tags/v$VERSION\") | .object.sha")
-          if [ -z "$tag" ]; then
-            gh api "repos/$GH_REPO/git/refs" -f "ref=refs/tags/v$VERSION" -f "sha=$GITHUB_SHA" --silent
-          elif [ "$tag" != "$GITHUB_SHA" ]; then
-            echo "::error::Tag v$VERSION points to another commit."
-            exit 1
-          fi
-          gh release create "v$VERSION" --verify-tag --draft --prerelease \
+          packaging/release/unused.sh tag release draft
+          gh release create "v$VERSION" --target "$GITHUB_SHA" --draft --prerelease \
             --title "PixlBox Community $VERSION" --notes-file notes.md downloads/*
-          echo "Review the draft on the Releases page, then publish it." >> "$GITHUB_STEP_SUMMARY"
+          echo "Draft only. After approval and publication, run Publish tested container on v$VERSION with run ID $GITHUB_RUN_ID." >> "$GITHUB_STEP_SUMMARY"

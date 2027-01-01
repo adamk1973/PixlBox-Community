@@ -1,4 +1,4 @@
-PixlBox Community Edition   |   0.1.0-alpha.2
+PixlBox Community Edition   |   0.1.0-alpha.3
 
 This package runs on one computer with Node.js 24.15 or newer.
 Get Node.js from https://nodejs.org/

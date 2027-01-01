@@ -42,3 +42,14 @@ test("workflows only run actions pinned to a commit", async () => {
       if (!action.startsWith("./"))
         assert.match(line, /@[0-9a-f]{40} # v\d/, file);
 });
+
+test("staging a draft leaves the tag and registry unpublished", async () => {
+  const draft = await read(".github/workflows/release.yml");
+  assert.match(draft, /gh release create .*--target "\$GITHUB_SHA" --draft --prerelease/);
+  assert.doesNotMatch(draft, /packages: write|git\/refs|skopeo login|gh release edit/);
+  const publish = await read(".github/workflows/publish-image.yml");
+  assert.match(publish, /workflow_dispatch:/);
+  assert.match(publish, /select\(\.draft == false\)/);
+  assert.match(publish, /\.head_sha == \$sha/);
+  assert.match(publish, /--preserve-digests/);
+});

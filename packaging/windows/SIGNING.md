@@ -10,8 +10,9 @@ The repository variable `SIGNPATH_ORGANIZATION_ID` decides what the other runs p
 ## Publish a release
 
 1. Raise the version in package.json, package-lock.json and START-HERE.txt and complete its section in CHANGELOG.md. Merge to main.
-2. Run the [Release workflow](https://github.com/adamk1973/PixlBox-Community/actions/workflows/release.yml) on main. It refuses a version whose tag, release or image already exists. It repeats the checks and tests the Windows installer, the Node ZIP and the container image on x86-64 and ARM64. Then it pushes the tested image, creates the tag and prepares a **draft** pre-release with one SHA256SUMS.txt.
-3. Download the files from the draft, compare their SHA-256 and try the installer on a clean Windows PC. Publish the draft on the Releases page.
+2. Run the [Release workflow](https://github.com/adamk1973/PixlBox-Community/actions/workflows/release.yml) on main. It refuses a version whose tag, release or image already exists. It repeats the checks and tests the Windows installer, the Node ZIP and the container image on x86-64 and ARM64. It prepares a **draft** pre-release at the tested commit with one SHA256SUMS.txt. The tag and container stay unpublished. Record the Release run ID.
+3. Download the files from the draft, compare their SHA-256 and try the installer on a clean Windows PC. After approval, publish the draft on the Releases page to create the tag.
+4. Within 30 days of the build, run **Publish tested container** on the published version tag with the recorded Release run ID. It verifies the commit, workflow and release digest before pushing the tested image. Verify both architectures on the registry. If the artifact expires, prepare a new version.
 
 If only the last job fails, choose **Re-run failed jobs**. If a later check shows a problem, raise the version and start again. Keep prior releases and checksums intact.
 
