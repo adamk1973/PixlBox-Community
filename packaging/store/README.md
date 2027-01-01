@@ -1,6 +1,6 @@
 # Microsoft Store package
 
-This is a build target for PixlBox Community on x64 Windows. The Store build opens http://127.0.0.1:4379 in the default browser. The tray menu opens the archive or data folder and stops the launcher. Back up the entire `%USERPROFILE%\PixlBox Community\Data` folder after quitting. The Store build intentionally uses its own folder outside virtualized AppData and a different port from the standalone installer. It does not automatically import standalone archives.
+This is a build target for PixlBox Community on x64 Windows. The Store build opens http://127.0.0.1:4379 in the default browser. The archive only answers a browser opened from the Start menu or tray icon. The tray menu opens the archive or data folder, copies the private link for another browser and stops the launcher. Back up the entire `%USERPROFILE%\PixlBox Community\Data` folder after quitting. The Store build intentionally uses its own folder outside virtualized AppData and a different port from the standalone installer. It does not automatically import standalone archives.
 
 ## Rehearse
 

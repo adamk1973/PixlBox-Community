@@ -146,7 +146,9 @@ test("rejects malformed saves, external origins and writes without a local clien
     (await request("prints", null, { origin: "https://example.com" })).status,
     403,
   );
+  const { version } = JSON.parse(await readFile("package.json"));
   assert.deepEqual(await (await request("prints")).json(), {
+    app: { version },
     prints: [],
     ai: false,
   });

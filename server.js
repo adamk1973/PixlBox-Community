@@ -1,12 +1,21 @@
+import { accessLock, notice } from "./access.js";
 import { createBackupService } from "./backup-service.js";
 import { phoneService } from "./phone-service.js";
 import { createServer } from "node:http";
-import { clearSnapshots, openStorage, printWriter } from "./storage.js";
-import { mkdirSync } from "node:fs";
+import {
+  clearSnapshots,
+  openStorage,
+  printWriter,
+  requireWritable,
+} from "./storage.js";
+import { readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { extname } from "node:path";
 
 import { createHash } from "node:crypto";
+const { version } = JSON.parse(
+  readFileSync(new URL("./package.json", import.meta.url)),
+);
 const mb = 1024 * 1024;
 const types = {
   ".json": "application/json",
@@ -190,9 +199,11 @@ export function archive({
   send = fetch,
   model = "",
   container = false,
+  access = "",
   phoneNetworks,
+  freeBytes,
 }) {
-  mkdirSync(directory, { recursive: true, mode: 0o700 });
+  const locked = accessLock(access);
   const fields =
     "id,title,taken,notes,version,removed,EXISTS(SELECT 1 FROM photos WHERE print=prints.id AND kind='back') AS hasBack, (SELECT group_concat(json_extract(value,'$.person'), ', ') FROM json_each(prints.faces)) as people, (SELECT json_group_array(json_extract(value,'$.person')) FROM json_each(prints.faces)) as peopleJson";
   check(
@@ -201,7 +212,7 @@ export function archive({
     "Choose an installed local Ollama model.",
   );
 
-  freeBytes,
+  requireWritable(directory);
   clearSnapshots(directory);
   let db, lookup, add, backups, upgrade, recovery, failure, compacting;
   let closed = false;
@@ -217,6 +228,7 @@ export function archive({
       imageType,
       namedFaces,
       changed: compact,
+      freeBytes,
     });
     compact();
   }
@@ -228,7 +240,6 @@ export function archive({
     try {
       do {
         const storage = upgrade.step();
-      freeBytes,
         if (storage) return opened(storage);
       } while (Date.now() < until);
       setImmediate(copyPrints, 60);
@@ -251,17 +262,6 @@ export function archive({
       }
     }, wait).unref();
   }
-  function transaction(work) {
-    db.exec("BEGIN IMMEDIATE");
-    try {
-      const result = work();
-      db.exec("COMMIT");
-      return result;
-    } catch (error) {
-      if (db.isTransaction) db.exec("ROLLBACK");
-      throw error;
-    }
-  }
   // Prints saved one at a time by earlier versions, and deliberate second
   // copies, have no hash. Compare those by size first, which SQLite can read
   // without loading the photo.
@@ -274,6 +274,17 @@ export function archive({
       )
       .all(hashed, original.length, original);
   }
+  function transaction(work) {
+    db.exec("BEGIN IMMEDIATE");
+    try {
+      const result = work();
+      db.exec("COMMIT");
+      return result;
+    } catch (error) {
+      if (db.isTransaction) db.exec("ROLLBACK");
+      throw error;
+    }
+  }
   try {
     const storage = openStorage(directory);
     if (storage.db) opened(storage);
@@ -282,8 +293,15 @@ export function archive({
       copyPrints(2000);
     }
   } catch (error) {
-    if (!error.status) throw error;
-    failure = error;
+    if (error.code === "ERR_SQLITE_ERROR")
+      failure = Object.assign(
+        new Error(
+          "PixlBox could not open the archive file. Nothing was changed. Close other copies of PixlBox and reopen it. If that does not help, the file may be damaged. Keep it and restore a backup.",
+        ),
+        { status: 503 },
+      );
+    else if (error.status) failure = error;
+    else throw error;
   }
   const phones = phoneService({
     container,
@@ -308,16 +326,31 @@ export function archive({
     );
     try {
       const host = req.headers.host;
-      check(
-        /^(localhost|127\.0\.0\.1)(:\d{1,5})?$/.test(host) &&
-          (!req.headers.origin || req.headers.origin === "http://" + host) &&
-          (!req.headers["sec-fetch-site"] ||
-            ["same-origin", "none"].includes(req.headers["sec-fetch-site"])),
-        "Open PixlBox locally.",
-        403,
-      );
+      const local = /^(localhost|127\.0\.0\.1)(:\d{1,5})?$/.test(host);
       const path = req.url.split("?")[0];
       const read = req.method === "GET";
+      if (
+        !local ||
+        (req.headers.origin && req.headers.origin !== "http://" + host) ||
+        (req.headers["sec-fetch-site"] &&
+          !["same-origin", "none"].includes(req.headers["sec-fetch-site"]))
+      ) {
+        // Somebody followed a link here from a website. Explain it in words.
+        if (
+          read &&
+          req.headers["sec-fetch-mode"] === "navigate" &&
+          req.headers["sec-fetch-dest"] === "document"
+        )
+          return notice(
+            res,
+            403,
+            "Open PixlBox yourself",
+            "For your privacy, links on websites cannot open your archive. Open PixlBox from the Start menu or its tray icon" +
+              (local ? `, or type http://${host} into the address bar.` : "."),
+          );
+        check(false, "Open PixlBox locally.", 403);
+      }
+      if (locked({ req, res, path, json })) return;
       if (!read)
         check(
           req.method === "POST" && req.headers["x-pixlbox"] === "1",
@@ -426,6 +459,7 @@ export function archive({
       if (path === "/api/prints") {
         if (read)
           return json({
+            app: { version },
             ai: Boolean(key),
             ...(model ? { ollama: model } : {}),
             ...(recovery ? { recovery } : {}),
@@ -590,16 +624,58 @@ export function archive({
   return server;
 }
 
+// Problems people can fix get one sentence. Anything else keeps its details.
+export function start({ port, host = "127.0.0.1", ...options }, ready, output) {
+  const stop = (message) => output.write(message + "\n", () => process.exit(1));
+  let server;
+  try {
+    server = archive(options);
+  } catch (error) {
+    if (!error.status) throw error;
+    stop(error.message);
+    return;
+  }
+  server.once("error", ({ code }) => {
+    const reason =
+      {
+        EADDRINUSE:
+          "is already in use by another program or another copy of PixlBox",
+        EACCES: "is reserved by this computer",
+      }[code] || `could not be opened (${code})`;
+    server.close(() =>
+      stop(`PixlBox could not start because port ${port} ${reason}.`),
+    );
+  });
+  return server.listen(port, host, ready);
+}
+
 if (import.meta.main) {
   const port = Number(process.env.PORT || 4377);
-  archive({
-    directory: process.env.PIXLBOX_DATA || "./data",
-    key: process.env.PIXLBOX_OPENAI_API_KEY,
-    model: process.env.PIXLBOX_OLLAMA_MODEL,
-    container: process.env.PIXLBOX_CONTAINER === "1",
-  }).listen(
-    port,
-    process.env.PIXLBOX_CONTAINER === "1" ? "0.0.0.0" : "127.0.0.1",
-    () => console.log("PixlBox ready at http://127.0.0.1:" + port),
+  const access = process.env.PIXLBOX_ACCESS;
+  const container = process.env.PIXLBOX_CONTAINER === "1";
+  const server = start(
+    {
+      port,
+      host: container ? "0.0.0.0" : "127.0.0.1",
+      directory: process.env.PIXLBOX_DATA || "./data",
+      key: process.env.PIXLBOX_OPENAI_API_KEY,
+      model: process.env.PIXLBOX_OLLAMA_MODEL,
+      access,
+      container,
+    },
+    () =>
+      console.log(
+        "PixlBox ready at http://127.0.0.1:" +
+          port +
+          // Keep the key itself out of logs.
+          (access ? "/open?key= followed by your PIXLBOX_ACCESS value" : ""),
+      ),
+    process.stderr,
   );
+  // Docker sends SIGTERM to a process without default signal handling.
+  for (const signal of ["SIGINT", "SIGTERM"])
+    process.once(signal, () => {
+      server?.close();
+      server?.closeAllConnections();
+    });
 }

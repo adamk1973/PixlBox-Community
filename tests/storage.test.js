@@ -213,3 +213,43 @@ test("the server reports update progress, then returns deleted space to the disk
     await new Promise((resolve) => setTimeout(resolve, 50));
   assert.ok(statSync(file).size < size / 3);
 });
+
+test("prints saved by hand in an earlier version are recognized by a folder import", async (t) => {
+  const directory = folder(t);
+  const { ids } = alpha(directory, 1);
+  const server = archive({ directory }).listen(0, "127.0.0.1");
+  await once(server, "listening");
+  servers.set(directory, server);
+  const body = new FormData();
+  for (const [key, value] of Object.entries({
+    id: crypto.randomUUID(),
+    title: "Again",
+    taken: "",
+    notes: "",
+    bulk: "1",
+  }))
+    body.set(key, value);
+  for (const key of ["original", "scan", "thumb"])
+    body.set(key, new Blob([front]));
+  const response = await fetch(
+    "http://127.0.0.1:" + server.address().port + "/api/prints",
+    { method: "POST", headers: { "X-PixlBox": "1" }, body },
+  );
+  assert.deepEqual(await response.json(), { duplicate: true, id: ids[0] });
+});
+
+test("a damaged archive file is reported without being touched", async (t) => {
+  const directory = folder(t);
+  const file = join(directory, "pixlbox.sqlite");
+  writeFileSync(file, "not a database".repeat(400));
+  const before = readFileSync(file);
+  const server = archive({ directory }).listen(0, "127.0.0.1");
+  await once(server, "listening");
+  servers.set(directory, server);
+  const response = await fetch(
+    "http://127.0.0.1:" + server.address().port + "/api/prints",
+  );
+  assert.equal(response.status, 503);
+  assert.match((await response.json()).error, /may be damaged/);
+  assert.ok(readFileSync(file).equals(before));
+});
