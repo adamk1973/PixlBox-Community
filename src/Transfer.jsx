@@ -131,7 +131,7 @@ export function Import({ close, startBatch }) {
       <section className="transfer-box">
         {plan ? (
           <>
-            {report && (
+            {!!report && (
               <p role="status">
                 {report.saved} saved · {report.duplicate} already imported ·{" "}
                 {report.failures.length} failed ·{" "}
@@ -167,8 +167,8 @@ export function Import({ close, startBatch }) {
                     .map(({ file, back, enhanced }, i) => (
                       <li key={i}>
                         {file.webkitRelativePath || file.name}
-                        {enhanced && " + " + enhanced.name + " (enhanced)"}
-                        {back && " + " + back.name}
+                        {!!enhanced && " + " + enhanced.name + " (enhanced)"}
+                        {!!back && " + " + back.name}
                       </li>
                     ))}
                 </ul>
@@ -223,7 +223,7 @@ export function Import({ close, startBatch }) {
             </small>
           </>
         )}
-        {error && <p role="alert">{error}</p>}
+        {!!error && <p role="alert">{error}</p>}
       </section>
     </section>
   );
@@ -331,7 +331,7 @@ export function Export({ prints, total }) {
           notes.
         </p>
         <div className="pc-actions">
-          {canChoose && (
+          {!!canChoose && (
             <button
               className="primary"
               disabled={busy}
@@ -354,7 +354,7 @@ export function Export({ prints, total }) {
           Choose a private location. Your PixlBox archive stays on this PC.
           Community has no cloud storage limit.
         </small>
-        {canChoose && (
+        {!!canChoose && (
           <details className="export">
             <summary>Advanced options</summary>
             <b>Export for Immich</b>
@@ -367,14 +367,14 @@ export function Export({ prints, total }) {
             </button>
           </details>
         )}
-        {busy && (
+        {!!busy && (
           <p role="status">
             {task === "zip" ? "Preparing ZIP" : "Saving photos"} · {progress} of{" "}
             {prints.length}
           </p>
         )}
-        {result && <p role="status">{result}</p>}
-        {error && (
+        {!!result && <p role="status">{result}</p>}
+        {!!error && (
           <p role="alert">
             {error} Check for partial files before retrying. Your archive is
             unchanged.

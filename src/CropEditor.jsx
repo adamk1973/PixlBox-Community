@@ -79,7 +79,7 @@ export function CropEditor({ image, corners, turns, disabled, onApply }) {
           trigger.current?.focus({ preventScroll: true });
         }}
       >
-        {draft && (
+        {!!draft && (
           <>
             <div className="crop-header">
               <h2 id="crop-title">Adjust crop</h2>

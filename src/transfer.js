@@ -92,7 +92,7 @@ export async function exportPrints(root, prints, progress, read = fetch) {
     "-" +
     crypto.randomUUID().slice(0, 8);
   const folder = await root.getDirectoryHandle(name, { create: true });
-  for await (const entry of folder.keys())
+  for await (const _ of folder.keys())
     throw new Error("Destination already has files. Choose another folder.");
   let count = 0;
   for (const p of prints) {

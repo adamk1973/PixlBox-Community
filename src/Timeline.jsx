@@ -14,7 +14,7 @@ function Choice({ label, value, items, empty, onChange }) {
       >
         <option value="">{empty}</option>
         {/* Keep the active choice visible if an edit removed the last match. */}
-        {value && !items.includes(value) && <option>{value}</option>}
+        {!!value && !items.includes(value) && <option>{value}</option>}
         {items.map((item) => (
           <option key={item}>{item}</option>
         ))}
@@ -54,7 +54,7 @@ export function Timeline({ prints, filters, onChange, open, close, message }) {
       <h1 id="timeline-title" ref={heading} tabIndex={-1}>
         Family timeline
       </h1>
-      {message && (
+      {!!message && (
         <p className="saved" role="status">
           {message}
         </p>

@@ -1,4 +1,6 @@
 import { checkPhotoFile, decode, detectPrint, scaled } from "./imaging.js";
+export const photoPath = (print, kind) =>
+  "/api/prints/" + print.id + "/" + kind;
 export async function api(path, body) {
   const response = await fetch(
     "/api/" + path,

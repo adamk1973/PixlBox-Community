@@ -90,7 +90,7 @@ export function People({ print, faces, setFaces, onRename, run, busy }) {
         measurements are saved to your local archive. Suggestions need your
         review.
       </small>
-      {print.people && !faces && <p>{print.people}</p>}
+      {!!print.people && !faces && <p>{print.people}</p>}
       {!faces?.length && (
         <button type="button" disabled={busy} onClick={detect}>
           Find faces locally
@@ -112,7 +112,7 @@ export function People({ print, faces, setFaces, onRename, run, busy }) {
               aria-label={"Name for face " + (i + 1)}
               onChange={(e) => update(e.target.value)}
             />
-            {face.hint && !face.person && (
+            {!!face.hint && !face.person && (
               <button type="button" onClick={() => update(face.hint)}>
                 Use suggestion “{face.hint}”
               </button>

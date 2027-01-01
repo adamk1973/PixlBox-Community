@@ -71,8 +71,8 @@ function Preview({ label, file, paired, edit }) {
   }, [file]);
   return (
     <div className="phone-side">
-      {url && <img src={url} alt={label + " preview"} />}
-      {paired && (
+      {!!url && <img src={url} alt={label + " preview"} />}
+      {!!paired && (
         <button className="plain" onClick={edit}>
           Edit {label.toLowerCase()}
         </button>
@@ -116,13 +116,13 @@ function Capture({ label, choose, busy, cancel, remove }) {
         <ImagePlus />
         Choose from photos
       </button>
-      {remove && (
+      {!!remove && (
         <button className="plain" onClick={remove}>
           <Trash2 />
           Remove back
         </button>
       )}
-      {cancel && <button onClick={cancel}>Cancel</button>}
+      {!!cancel && <button onClick={cancel}>Cancel</button>}
     </fieldset>
   );
 }
@@ -233,15 +233,17 @@ function Scanner() {
     setBack(null);
     setRemoved(false);
   }
+  const keeping = !!(sent.length || front);
   useEffect(() => {
-    if (!sent.length && !front) return;
+    if (!keeping) return;
     const warn = (event) => {
       event.preventDefault();
       event.returnValue = true;
     };
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
-  }, [!!sent.length, !!front]);
+  }, [keeping]);
+  const stacked = !!waiting;
   useEffect(() => {
     if (!pair || busy) return;
     let timer,
@@ -264,7 +266,7 @@ function Scanner() {
               : e.message,
           );
       }
-      if (turn === version) timer = setTimeout(poll, waiting ? 2000 : 4000);
+      if (turn === version) timer = setTimeout(poll, stacked ? 2000 : 4000);
     }
     // The camera can suspend the tab. Discard old checks and reconnect on return.
     document.addEventListener("visibilitychange", poll);
@@ -274,7 +276,9 @@ function Scanner() {
       clearTimeout(timer);
       document.removeEventListener("visibilitychange", poll);
     };
-  }, [connected, id, !!waiting, busy]);
+    // The ID names exactly the front and back that delivered() files away.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [connected, id, stacked, busy]);
 
   function edit(side) {
     setEditing(side);
@@ -354,7 +358,7 @@ function Scanner() {
             <h1 ref={heading} tabIndex={-1}>
               {title}
             </h1>
-            {connected && review && !id && (
+            {!!connected && !!review && !id && (
               <button
                 className="delete-print"
                 disabled={busy}
@@ -394,9 +398,9 @@ function Scanner() {
               </button>
             </div>
           </dialog>
-          {!connected && problem && <p role="alert">{problem}</p>}
-          {problem && !!sent.length && <Unsaved prints={sent} />}
-          {connected &&
+          {!connected && !!problem && <p role="alert">{problem}</p>}
+          {!!problem && !!sent.length && <Unsaved prints={sent} />}
+          {!!connected &&
             (review ? (
               <>
                 <fieldset disabled={busy} className="phone-previews">
@@ -406,7 +410,7 @@ function Scanner() {
                     paired={!!back}
                     edit={() => edit("Front")}
                   />
-                  {back && (
+                  {!!back && (
                     <Preview
                       label="Back"
                       file={back}
@@ -416,7 +420,7 @@ function Scanner() {
                   )}
                 </fieldset>
                 <fieldset className="phone-send" disabled={busy}>
-                  {(error || problem) && !busy && (
+                  {!!(error || problem) && !busy && (
                     <p role="alert">{error || problem}</p>
                   )}
                   <button className="primary" onClick={send}>
@@ -442,7 +446,7 @@ function Scanner() {
               </>
             ) : (
               <>
-                {removed && !editing && (
+                {!!removed && !editing && (
                   <p role="status">Scan removed. Ready for another photo.</p>
                 )}
                 {!editing && !problem && waiting > 0 && (
@@ -458,23 +462,23 @@ function Scanner() {
                     ? "Photograph any handwriting on the back. Both sides will travel together."
                     : "Place the print on a plain surface. Leave a little space around all four edges for cropping."}
                 </p>
-                {busy && <p role="status">Checking photo…</p>}
-                {(error || problem) && !busy && (
+                {!!busy && <p role="status">Checking photo…</p>}
+                {!!(error || problem) && !busy && (
                   <p role="alert">{error || problem}</p>
                 )}
                 <Capture
                   label={editing || "Front"}
                   choose={choose}
                   busy={busy}
-                  cancel={front && (() => edit(""))}
+                  cancel={front ? () => edit("") : undefined}
                   remove={
-                    editing === "Back" &&
-                    back &&
-                    (() => {
-                      setId("");
-                      setBack(null);
-                      edit("");
-                    })
+                    editing === "Back" && back
+                      ? () => {
+                          setId("");
+                          setBack(null);
+                          edit("");
+                        }
+                      : undefined
                   }
                 />
                 {!editing && (

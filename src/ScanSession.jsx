@@ -80,6 +80,7 @@ export function ScanSession({ initial, close, saved, Editor, catalog }) {
       current = false;
     };
   }, [phone]);
+  const reviewing = !!draft;
   useEffect(() => {
     if (!link) return;
     let timer,
@@ -94,14 +95,14 @@ export function ScanSession({ initial, close, saved, Editor, catalog }) {
       } catch (e) {
         if (active) setIssue(e.message);
       }
-      if (active) timer = setTimeout(poll, draft ? 4000 : 1200);
+      if (active) timer = setTimeout(poll, reviewing ? 4000 : 1200);
     }
     poll();
     return () => {
       active = false;
       clearTimeout(timer);
     };
-  }, [link, !!draft]);
+  }, [link, reviewing]);
   useEffect(() => {
     if (!link) return;
     const stop = () => {
@@ -144,15 +145,16 @@ export function ScanSession({ initial, close, saved, Editor, catalog }) {
       void lock?.release();
     };
   }, [link]);
+  const stacked = waiting > 0;
   useEffect(() => {
-    if (!link || !waiting) return;
+    if (!link || !stacked) return;
     const warn = (event) => {
       event.preventDefault();
       event.returnValue = true;
     };
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
-  }, [link, waiting > 0]);
+  }, [link, stacked]);
   useEffect(() => {
     if (draft || failed || busy || (!pending && !queue.length)) return;
     run(async () => {
@@ -171,6 +173,8 @@ export function ScanSession({ initial, close, saved, Editor, catalog }) {
         throw e;
       }
     });
+    // Only a new print to open should start this, not a changed date or count.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [queue, pending, failed, busy, draft]);
   function advance() {
     setDraft(null);
@@ -239,8 +243,8 @@ export function ScanSession({ initial, close, saved, Editor, catalog }) {
   if (draft)
     return (
       <>
-        {phone && finishDialog}
-        {issue && <p role="alert">{issue} You can still save this print.</p>}
+        {!!phone && finishDialog}
+        {!!issue && <p role="alert">{issue} You can still save this print.</p>}
         <Editor
           key={draft.id}
           print={draft}
@@ -308,8 +312,8 @@ export function ScanSession({ initial, close, saved, Editor, catalog }) {
           </button>
         </div>
       )}
-      {issue && phone && <p role="alert">{issue}</p>}
-      {error && <p role="alert">{error}</p>}
+      {!!issue && !!phone && <p role="alert">{issue}</p>}
+      {!!error && <p role="alert">{error}</p>}
       {failed ? (
         <div className="controls">
           <button disabled={busy} onClick={() => setFailed(false)}>
@@ -475,7 +479,7 @@ export function ScanSession({ initial, close, saved, Editor, catalog }) {
             <Files />
             Choose front photos
           </button>
-          {sharedDate && (
+          {!!sharedDate && (
             <small>
               Next print will start with “{sharedDate}”. You can edit it before
               saving.
