@@ -20,6 +20,16 @@ test("local print workflow, failure and retry", async ({ page }, info) => {
     page.getByRole("button", { name, exact: true }).click();
   async function checkView(name) {
     await page.evaluate(() => document.fonts.ready);
+    // A full-page picture fails in headless Chrome before the page has drawn once.
+    await page.waitForFunction(() =>
+      [...document.images].every((image) => image.complete),
+    );
+    await page.evaluate(
+      () =>
+        new Promise((drawn) =>
+          requestAnimationFrame(() => requestAnimationFrame(drawn)),
+        ),
+    );
     expect(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth,
