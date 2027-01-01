@@ -18,13 +18,13 @@ Notable changes to PixlBox Community Edition. The format follows [Keep a Changel
 - Review a batch of files one print at a time.
 - Save filtered prints to a checked folder or a ZIP for any photo viewer.
 - Download a checked backup of the whole archive, and restore one after a review. Each restore first makes a safety copy. Both check for free space before they start and say how much they need.
-- Preview prints in Trash, and empty it after confirming the exact contents. Deleted photos are overwritten in the archive file.
+- Preview prints in Trash, restore one or all of them, and empty it after confirming the exact contents. Deleted photos are overwritten in the archive file.
 - Step through prints with Next and Previous, and use the browser’s Back button and bookmarks.
 - Select several prints to set a date, add a note or move them to Trash together.
-- **Edit photo** changes the crop, rotation or colors of a saved print without making a copy.
+- **Edit photo** changes the crop, rotation or colors of a saved print without making a copy, and carries on from the last edit. It asks before replacing a scan that cannot be made again from the original.
 - Exported fronts carry the title, names, notes and date inside the file.
 - Use folder years as dates, and crop automatically, while importing a folder.
-- Import Epson FastFoto folders with the original, its enhanced copy and the back together.
+- Import Epson FastFoto folders with the original, its enhanced copy and the back together. The enhanced copy is never replaced without asking.
 - Replace a wrong back on a saved print.
 - Container image for ARM64 computers alongside x86-64.
 - Lock for the Windows app, so other accounts and programs on the same PC cannot read the archive through the local address. Set `PIXLBOX_ACCESS` to use the same lock with Node or Docker.
@@ -33,11 +33,14 @@ Notable changes to PixlBox Community Edition. The format follows [Keep a Changel
 
 - One **Add prints** button offers phone scanning, photos and folder import. Trash moved to the top of the archive.
 - Photos are stored apart from titles, dates and names, so large archives open much faster.
+- Search ignores accents, also in the names of people.
 - Save, Delete and Enhance stay within reach while editing, and leaving a changed draft asks first.
 
 ### Fixed
 
 - A folder import recognizes a photo that was already saved by hand, including in archives from alpha.1. Saving the same photo twice on purpose still works.
+- A folder import gives a reason for each skipped file, names the file that failed and waits if PixlBox stops.
+- When PixlBox is not running, the page says so and keeps your changes.
 - A busy port, an unwritable data folder or a damaged archive file is explained in one sentence.
 - A link to PixlBox on a website shows an explanation instead of raw data. The archive still does not open that way.
 - `docker stop` closes the archive right away instead of waiting to be killed.

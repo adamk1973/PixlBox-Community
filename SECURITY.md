@@ -4,7 +4,13 @@ PixlBox Community Edition is an early release for one trusted computer. Keep the
 
 The local address is shared by every account and program on a computer. The Windows app therefore locks the archive with a random key that changes at each start. Its tray icon and Start menu entry open your browser through a private link that carries the key, and the browser keeps it in a cookie that page scripts cannot read. **Copy private link** in the tray menu unlocks another browser. Treat that link like a password while PixlBox is running. Browsers share cookies between all sites on `127.0.0.1`, so another local web app you open in the same browser could receive it. Anything running under your own Windows account can still read the archive file directly.
 
-Node and Docker start without this lock, so anyone who can reach the local service can read and change the archive. To turn it on, set `PIXLBOX_ACCESS` to a random value of at least 32 letters and digits, then open `/open?key=` followed by that value once in each browser.
+Node and Docker start without this lock, so anyone who can reach the local service can read and change the archive. To turn it on, set `PIXLBOX_ACCESS` to a random value of 32 to 200 letters, digits, `-` or `_`, then open `http://127.0.0.1:4377/open?key=` followed by that value once in each browser. With Docker, set the variable on the host and add `-e PIXLBOX_ACCESS` before the image name.
+
+```sh
+export PIXLBOX_ACCESS="$(openssl rand -hex 32)"
+docker run -d --name pixlbox --restart unless-stopped --read-only --cap-drop ALL -p 127.0.0.1:4377:4377 -v pixlbox-data:/data -e PIXLBOX_ACCESS ghcr.io/adamk1973/pixlbox-community:0.1.0-alpha.2
+echo "http://127.0.0.1:4377/open?key=$PIXLBOX_ACCESS"
+```
 
 Keep the live database on a local disk. Protect the data folder, backups and exports. The database is unencrypted and may contain full-resolution originals, handwritten notes, face measurements, names and prints in Trash. Retain separate copies of irreplaceable files.
 
