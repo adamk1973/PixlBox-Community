@@ -1,7 +1,8 @@
 import React, { useCallback, useMemo, useRef, useState } from "react";
-import { ArrowLeft, Check, Search, Trash2 } from "lucide-react";
+import { ArrowLeft, Check, Search, Trash2, Undo2 } from "lucide-react";
 import { PrintCard, useReturn } from "./PrintCard.jsx";
 import { findPrints } from "./search.js";
+import { BulkDialog } from "./Selection.jsx";
 import { TrashDialog } from "./TrashDialog.jsx";
 
 export function Trash({
@@ -11,7 +12,7 @@ export function Trash({
   message,
   setMessage,
   reload,
-  restored,
+  merge,
   emptied,
   close,
 }) {
@@ -56,6 +57,21 @@ export function Trash({
           {removed.length > 0 && (
             <button
               type="button"
+              aria-haspopup="dialog"
+              disabled={busy || !!error || !visible.length}
+              onClick={(e) =>
+                setAction({ restore: visible, trigger: e.currentTarget })
+              }
+            >
+              <Undo2 />{" "}
+              {visible.length === removed.length
+                ? "Restore all"
+                : "Restore all shown"}
+            </button>
+          )}
+          {removed.length > 0 && (
+            <button
+              type="button"
               className="delete-print"
               aria-haspopup="dialog"
               disabled={busy || !!error || visible.length !== removed.length}
@@ -72,7 +88,19 @@ export function Trash({
           {message}
         </p>
       )}
-      {!!action && (
+      {!!action?.restore && (
+        <BulkDialog
+          task="restore"
+          prints={action.restore}
+          merge={merge}
+          close={() => {
+            setAction(null);
+            action.trigger.focus({ preventScroll: true });
+          }}
+          done={finished}
+        />
+      )}
+      {!!action && !action.restore && (
         <TrashDialog
           print={action.print}
           removed={removed}
@@ -86,7 +114,7 @@ export function Trash({
             } else action.trigger.focus({ preventScroll: true });
           }}
           restored={(p) => {
-            restored(p);
+            merge([p]);
             finished("Print restored.");
           }}
           emptied={({ deleted }) => {

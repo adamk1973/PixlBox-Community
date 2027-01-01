@@ -1,13 +1,16 @@
 // Changes to a selection go through the same versioned saves as a single print,
 // one after another. Nothing is overwritten if a print changed in another tab.
 const limit = 8000;
+// Forms send each line break as two characters, and the server counts both.
+export const tooLong = (notes) =>
+  notes.replace(/\r?\n/g, "\r\n").length > limit;
 
 function fieldsFor(print, task, value) {
   const notes =
     task === "notes"
       ? [print.notes, value].filter(Boolean).join("\n")
       : print.notes;
-  if (notes.replace(/\r?\n/g, "\r\n").length > limit)
+  if (tooLong(notes))
     throw new Error("Its notes would be longer than 8,000 characters.");
   return { taken: task === "date" ? value : print.taken, notes };
 }
@@ -28,9 +31,9 @@ export async function changePrints(prints, task, value, send, progress) {
   for (const [i, print] of prints.entries()) {
     let fields;
     try {
-      if (task === "trash")
+      if (task === "trash" || task === "restore")
         changed.push(
-          await send("prints/" + print.id + "/trash", String(print.version)),
+          await send("prints/" + print.id + "/" + task, String(print.version)),
         );
       else {
         fields = fieldsFor(print, task, value);
@@ -41,6 +44,11 @@ export async function changePrints(prints, task, value, send, progress) {
       }
     } catch (e) {
       failed.push({ print, fields, message: e.message });
+      if (e.offline) {
+        for (const rest of prints.slice(i + 1))
+          failed.push({ print: rest, message: "Not tried yet." });
+        break;
+      }
     }
     progress?.(i + 1);
   }
@@ -57,13 +65,15 @@ export function reviewFailures(failed, latest, task) {
     gone = [];
   for (const { print, fields } of failed) {
     const now = byId.get(print.id);
-    if (!now || now.removed)
+    if (!now || (now.removed && task !== "restore"))
       (now && task === "trash" ? saved : gone).push(print);
     else if (
-      fields &&
-      now.version > print.version &&
-      now.taken === fields.taken &&
-      sameText(now.notes, fields.notes)
+      task === "restore"
+        ? !now.removed
+        : fields &&
+          now.version > print.version &&
+          now.taken === fields.taken &&
+          sameText(now.notes, fields.notes)
     )
       saved.push(now);
     else ready.push(now);

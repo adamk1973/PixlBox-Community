@@ -12,6 +12,8 @@ export const controls = [
 
 export const hasAdjustments = (values) =>
   controls.some(([key]) => !!values?.[key]);
+export const sameAdjustments = (a, b) =>
+  controls.every(([key]) => (a?.[key] || 0) === (b?.[key] || 0));
 
 // Always work from the preset pixels. Moving a slider back to zero must be
 // lossless, even when an earlier setting clipped the highlights.

@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { once } from "node:events";
 import { archive } from "../server.js";
+import { withPrints } from "./helpers.js";
 import { ZipReader, BlobReader, Uint8ArrayWriter } from "@zip.js/zip.js";
 
 test("empty Trash confirms all prints, protects changes, and stays empty after reload", async ({
@@ -107,6 +108,52 @@ test("empty Trash confirms all prints, protects changes, and stays empty after r
     await once(server, "close");
     await rm(dir, { recursive: true, force: true });
   }
+});
+
+test("Restore all follows the search and retries what failed", async ({
+  page,
+}, info) => {
+  const titles = ["Fair one", "Fair two", "Lake"];
+  await withPrints(
+    page,
+    titles.map((title) => ({ title })),
+    async ({ base, ids, saved, click, button, cards, fits }) => {
+      for (const id of ids)
+        await fetch(base + "/api/prints/" + id + "/trash", {
+          method: "POST",
+          headers: { "X-PixlBox": "1" },
+          body: "1",
+        });
+      await page.goto(base + "/#/trash");
+      await page.reload();
+      await page.getByLabel("Search Trash").fill("fair");
+      await click("Restore all shown");
+      const dialog = page.getByRole("dialog");
+      await expect(dialog).toContainText("Return 2 prints");
+      await fits();
+      await page.screenshot({ path: info.outputPath("restore-all.png") });
+      await dialog.getByRole("button", { name: "Cancel" }).click();
+      await expect(button("Restore all shown")).toBeFocused();
+      await click("Restore all shown");
+      await page.route("**/" + ids[0] + "/restore", (route) =>
+        route.fulfill({ status: 500, json: { error: "Disk is full" } }),
+      );
+      await dialog.getByRole("button", { name: "Restore" }).click();
+      await expect(dialog.getByRole("alert")).toHaveText(
+        "1 print restored. 1 print could not be changed.",
+      );
+      await expect(dialog).toContainText("Fair one Disk is full");
+      await page.screenshot({ path: info.outputPath("restore-failed.png") });
+      await page.unroute("**/" + ids[0] + "/restore");
+      await click("Retry 1 print");
+      await expect(page.getByText("2 prints restored.")).toBeVisible();
+      await expect(cards).toHaveCount(1);
+      await click("Restore all");
+      await dialog.getByRole("button", { name: "Restore" }).click();
+      await expect(page.getByText("Trash is empty")).toBeVisible();
+      expect((await saved()).every((print) => !print.removed)).toBe(true);
+    },
+  );
 });
 
 test("folder import, recognition and Trash round trip", async ({

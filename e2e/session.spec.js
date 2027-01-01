@@ -666,11 +666,23 @@ test("scan a stack on the phone first, then review it on the PC in order", async
       await expect(phone.getByText("2 saved on your PC")).toBeVisible();
       await click(page, "Finish session");
       await expect(page.getByRole("dialog")).toContainText("1 print from");
+      await expect(page.getByRole("dialog")).toContainText(
+        "Your phone still holds it",
+      );
       await click(page, "Finish anyway");
       await expect(page.getByText("2 saved locally.")).toBeVisible();
       // The phone still holds the print the PC never saved.
       const unsaved = phone.getByText("1 sent print may not be saved yet");
       await expect(unsaved).toBeVisible({ timeout: 12000 });
+      await expect(phone.getByRole("alert")).toContainText(
+        "The session may have ended",
+      );
+      await expect(
+        phone.getByRole("heading", { name: "Reconnect to your PC" }),
+      ).toBeVisible();
+      await expect(
+        phone.getByRole("button", { name: "Take photo" }),
+      ).not.toHaveClass(/primary/);
       await unsaved.click();
       await phone.screenshot({ path: info.outputPath("unsaved.png") });
       const download = phone.waitForEvent("download");

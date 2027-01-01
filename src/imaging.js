@@ -47,7 +47,8 @@ export async function decode(blob) {
   }
 }
 export function checkPhotoFile(file) {
-  if (!file.size || file.size > 32 * 1024 * 1024)
+  if (!file.size) throw new Error("This file is empty. Choose another copy.");
+  if (file.size > 32 * 1024 * 1024)
     throw new Error("Choose an image of 32 MiB or less.");
 }
 function canvas(w, h) {

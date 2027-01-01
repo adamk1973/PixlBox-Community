@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import { matchFaces } from "./match.js";
-import { api, openImage, photoPath } from "./client.js";
+import { api, openImage, photoPath, request } from "./client.js";
 import { scaled } from "./imaging.js";
 
 function Portrait({ src, box }) {
@@ -51,7 +51,7 @@ export function People({
         const here = known.filter((f) => f.id === print.id);
         const path = "/models/faces.js";
         const { detectFaces } = await import(/* @vite-ignore */ path);
-        const response = await fetch(src);
+        const response = await request(src);
         if (!response.ok) throw new Error("Cannot open this print.");
         const bitmap = await openImage(await response.blob());
         let matches;
@@ -82,7 +82,7 @@ export function People({
         setMessage(
           newFaces.length || here.length
             ? "Save changes to keep named faces. Clear a name to remove it."
-            : "No faces found in this scan.",
+            : "No faces found in this scan. Type names in Notes and search will find them.",
         );
       } catch (e) {
         setMessage("");

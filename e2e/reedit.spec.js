@@ -3,6 +3,8 @@ import { readFile } from "node:fs/promises";
 import { withPrints } from "./helpers.js";
 
 const face = (person, box) => ({ person, box, descriptor: Array(128).fill(0) });
+const jpeg = async (name) =>
+  new Blob([await readFile("public/" + name + ".jpg")], { type: "image/jpeg" });
 const dimensions = async (page, url) =>
   page.evaluate(async (src) => {
     const image = new Image();
@@ -104,9 +106,7 @@ test("an edit that cannot place the faces warns before clearing their names", as
       const [id] = ids;
       const details = { id, title: "Fair", taken: "", notes: "" };
       // A scan cropped by hand. Its corners are not stored anywhere.
-      const other = new Blob([await readFile("public/place.jpg")], {
-        type: "image/jpeg",
-      });
+      const other = await jpeg("place");
       await save({
         ...details,
         version: 1,
@@ -120,7 +120,10 @@ test("an edit that cannot place the faces warns before clearing their names", as
       await page.reload();
       await cards.first().click();
       await click("Edit photo");
-      await expect(page.getByText(/are not stored/)).toBeVisible();
+      await expect(page.getByText(/Rotate turns this scan/)).toBeVisible();
+      await click("Adjust crop");
+      await click("Apply crop");
+      await expect(page.getByText(/This starts again/)).toBeVisible();
       await click("Save changes");
       const dialog = page.getByRole("dialog");
       await expect(dialog).toContainText("Jean");
@@ -139,9 +142,11 @@ test("an edit that cannot place the faces warns before clearing their names", as
       expect((await bytes(id, "scan")).equals(before)).toBe(true);
       await cards.first().click();
       await click("Edit photo");
+      await click("Adjust crop");
+      await click("Apply crop");
       await expect(button("Save changes")).toBeEnabled();
       await click("Save changes");
-      await click("Save and remove names");
+      await click("Replace saved scan");
       await expect(page.getByText(/Saved/)).toBeVisible();
       expect((await saved())[0].people).toBe(null);
       expect(await (await fetch(base + "/api/people")).json()).toEqual([]);
@@ -163,6 +168,203 @@ test("an edit that cannot place the faces warns before clearing their names", as
       expect(file.includes("Vermont")).toBe(true);
       expect(scan.includes("http://ns.adobe.com/xap/1.0/")).toBe(false);
       expect(file.subarray(-5000).equals(scan.subarray(-5000))).toBe(true);
+    },
+  );
+});
+
+// How far two scans are apart, once the first is given some quarter turns.
+const apart = (page, before, after, turns) =>
+  page.evaluate(
+    async ([before, after, turns]) => {
+      const pixels = async (src, turns) => {
+        const image = await createImageBitmap(
+          new Blob([Uint8Array.from(atob(src), (c) => c.charCodeAt(0))]),
+        );
+        const canvas = document.createElement("canvas");
+        canvas.width = canvas.height = 64;
+        const ctx = canvas.getContext("2d");
+        ctx.translate(32, 32);
+        ctx.rotate((turns * Math.PI) / 2);
+        ctx.drawImage(image, -32, -32, 64, 64);
+        return ctx.getImageData(0, 0, 64, 64).data;
+      };
+      const a = await pixels(before, turns);
+      const b = await pixels(after, 0);
+      return a.reduce((sum, v, i) => sum + Math.abs(v - b[i]), 0) / a.length;
+    },
+    [before.toString("base64"), after.toString("base64"), turns],
+  );
+
+test("a scanner's corrected copy is turned as it is and never replaced without asking", async ({
+  page,
+}, info) => {
+  await withPrints(
+    page,
+    [],
+    async ({ saved, bytes, button, click, cards, fits }) => {
+      const original = await readFile("public/cover.jpg");
+      // A correction PixlBox cannot repeat.
+      const corrected = Buffer.from(
+        await page.evaluate(async () => {
+          const image = new Image();
+          image.src = "/cover.jpg";
+          await image.decode();
+          const canvas = document.createElement("canvas");
+          canvas.width = image.width;
+          canvas.height = image.height;
+          const ctx = canvas.getContext("2d");
+          ctx.filter = "brightness(1.02)";
+          ctx.drawImage(image, 0, 0);
+          return canvas.toDataURL("image/jpeg", 0.95).split(",")[1];
+        }),
+        "base64",
+      );
+      await click("Import a folder");
+      await page
+        .locator("input[multiple]:not([webkitdirectory])")
+        .setInputFiles(
+          Object.entries({
+            "Fair.jpg": original,
+            "Fair_a.jpg": corrected,
+          }).map(([name, buffer]) => ({
+            name,
+            buffer,
+            mimeType: "image/jpeg",
+          })),
+        );
+      await click("Import prints");
+      await click("View archive");
+      const [{ id }] = await saved();
+      const first = await bytes(id, "scan");
+      await cards.first().click();
+      await click("Edit photo");
+      await expect(page.getByText(/^Saved scan Rotate/)).toBeVisible();
+      // The preview is the saved scan, and looking at it changes nothing.
+      await expect(button("Save changes")).toBeEnabled();
+      await page.screenshot({ path: info.outputPath("opened.png") });
+      await click("Archive");
+      await expect(cards).toHaveCount(1);
+      expect((await bytes(id, "scan")).equals(first)).toBe(true);
+
+      await cards.first().click();
+      await click("Edit photo");
+      await click("Rotate");
+      await click("Save changes");
+      await expect(page.getByText("Saved “Fair” locally.")).toBeVisible();
+      const turned = await bytes(id, "scan");
+      expect(turned.equals(first)).toBe(false);
+      expect(await apart(page, first, turned, 1)).toBeLessThan(1);
+
+      // Changing colors would lose the correction, so it asks and offers a copy.
+      await cards.first().click();
+      await click("Edit photo");
+      await expect(page.getByText(/^Saved scan/)).toBeVisible();
+      await click("Enhance");
+      await page.getByRole("radio", { name: "B&W negative" }).check();
+      await click("Done");
+      await expect(page.getByText(/PixlBox asks before/)).toBeVisible();
+      await click("Save changes");
+      const dialog = page.getByRole("dialog");
+      await expect(dialog).toContainText("This replaces your saved scan");
+      await expect(
+        dialog.getByRole("button", { name: "Keep editing" }),
+      ).toBeFocused();
+      await fits();
+      await page.screenshot({ path: info.outputPath("replace.png") });
+      await dialog.getByRole("button", { name: "Edit a copy" }).click();
+      await expect(page.getByLabel("Title")).toHaveValue("Fair (copy)");
+      await expect(page.getByText(/B&W negative/).first()).toBeVisible();
+      await click("Save copy");
+      await expect(cards).toHaveCount(2);
+      expect((await bytes(id, "scan")).equals(turned)).toBe(true);
+      const copy = (await saved()).find((p) => p.id !== id);
+      expect((await bytes(copy.id, "original")).equals(original)).toBe(true);
+
+      // The same dialog can also go ahead.
+      await cards.filter({ hasNotText: "copy" }).click();
+      await click("Edit photo");
+      await click("Enhance");
+      await click("Done");
+      await click("Save changes");
+      await click("Replace saved scan");
+      await expect(page.getByText("Saved “Fair” locally.")).toBeVisible();
+      expect((await bytes(id, "scan")).equals(turned)).toBe(false);
+    },
+  );
+});
+
+test("a hand-made crop and sliders are remembered and continue from the original", async ({
+  page,
+}) => {
+  await withPrints(
+    page,
+    [{ title: "Fair", file: "cover" }],
+    async ({ ids, saved, bytes, click, cards }) => {
+      await cards.first().click();
+      await click("Edit photo");
+      await click("Adjust crop");
+      const corner = page.getByRole("button", { name: "Top left corner" });
+      for (let n = 0; n < 9; n++) await corner.press("Shift+ArrowRight");
+      await click("Apply crop");
+      await click("Enhance");
+      await click("Manual");
+      await page.getByRole("slider", { name: "Contrast" }).fill("40");
+      await click("Done");
+      await expect(page.getByText(/Custom adjustments/)).toBeVisible();
+      await click("Save changes");
+      await expect(page.getByText(/Saved/)).toBeVisible();
+      const first = await bytes(ids[0], "scan");
+      await cards.first().click();
+      await click("Edit photo");
+      await expect(
+        page.getByText(/Custom crop applied · Custom adjustments/),
+      ).toBeVisible();
+      await expect(page.getByText(/which never changes/)).toBeVisible();
+      await click("Rotate");
+      await click("Save changes");
+      await expect(page.getByText(/Saved/)).toBeVisible();
+      expect((await saved())[0].version).toBe(3);
+      const second = await bytes(ids[0], "scan");
+      expect(await apart(page, first, second, 1)).toBeLessThan(2);
+    },
+  );
+});
+
+test("Enhance fills the window when editing a saved print and a new one", async ({
+  page,
+}, info) => {
+  await withPrints(
+    page,
+    [{ title: "Fair", file: "cover" }],
+    async ({ base, click, cards }) => {
+      const sizes = [
+        [1366, 768],
+        [683, 768],
+        [390, 844],
+        [844, 390],
+      ];
+      for (const step of ["Edit photo", "Edit a copy"]) {
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await page.goto("about:blank");
+        await page.goto(base);
+        await cards.first().click();
+        await click(step);
+        for (const [width, height] of sizes) {
+          await page.setViewportSize({ width, height });
+          await click("Enhance");
+          const picture = await page.locator(".enhance-frame").boundingBox();
+          const label = step + " " + width + "x" + height;
+          expect(picture.width, label).toBeGreaterThan(width * 0.35);
+          expect(picture.height, label).toBeGreaterThan(120);
+          await expect(
+            page.getByRole("button", { name: "Done", exact: true }),
+          ).toBeInViewport({ ratio: 1 });
+          await page.screenshot({
+            path: info.outputPath(step + width + ".png"),
+          });
+          await page.keyboard.press("Escape");
+        }
+      }
     },
   );
 });

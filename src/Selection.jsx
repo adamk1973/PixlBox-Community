@@ -81,20 +81,29 @@ const words = {
     title: "Set date",
     confirm: "Set date",
     done: (n) => "Date set on " + amount(n) + ".",
+    gone: "left the archive meanwhile.",
   },
   notes: {
     title: "Add a note",
     confirm: "Add note",
     done: (n) => "Note added to " + amount(n) + ".",
+    gone: "left the archive meanwhile.",
   },
   trash: {
     title: "Move to Trash?",
     confirm: "Move to Trash",
     done: (n) => amount(n) + " moved to Trash.",
+    gone: "left the archive meanwhile.",
+  },
+  restore: {
+    title: "Restore prints?",
+    confirm: "Restore",
+    done: (n) => amount(n) + " restored.",
+    gone: "deleted meanwhile.",
   },
 };
 
-function BulkDialog({ task, prints, merge, close, done }) {
+export function BulkDialog({ task, prints, merge, close, done }) {
   const dialog = useRef(null);
   const [value, setValue] = useState("");
   const [progress, setProgress] = useState(0);
@@ -102,6 +111,7 @@ function BulkDialog({ task, prints, merge, close, done }) {
   const [report, setReport] = useState(null);
   const { busy, error, run } = useAsyncAction();
   const text = words[task];
+  const needsText = task === "date" || task === "notes";
   const dated = prints.filter((p) => p.taken?.trim()).length;
   useLayoutEffect(() => dialog.current.showModal(), []);
   // Half a selection would be changed without a word about the rest.
@@ -137,7 +147,7 @@ function BulkDialog({ task, prints, merge, close, done }) {
         // Leaving select mode removes this dialog.
         done(
           (count ? text.done(count) : "") +
-            (gone ? " " + amount(gone) + " left the archive meanwhile." : ""),
+            (gone ? " " + amount(gone) + " " + text.gone : ""),
         );
         return;
       }
@@ -176,6 +186,11 @@ function BulkDialog({ task, prints, merge, close, done }) {
           <p>
             Move {amount(prints.length)} to Trash? You can restore them from
             Trash.
+          </p>
+        ) : task === "restore" ? (
+          <p>
+            Return {amount(prints.length)} to your archive? Each comes back with
+            its details as they were.
           </p>
         ) : task === "date" ? (
           <>
@@ -226,7 +241,7 @@ function BulkDialog({ task, prints, merge, close, done }) {
           <button
             type="submit"
             className={task === "trash" ? "delete-print" : "primary"}
-            disabled={busy || (task !== "trash" && !value.trim())}
+            disabled={busy || (needsText && !value.trim())}
           >
             {busy
               ? "Saving…"

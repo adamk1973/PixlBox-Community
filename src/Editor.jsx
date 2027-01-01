@@ -17,16 +17,25 @@ import {
   fullFrame,
   canAutoCrop,
   hasCrop,
+  scaled,
 } from "./imaging.js";
 import { CropEditor } from "./CropEditor.jsx";
 import { DateField } from "./DateField.jsx";
-import { DeleteDialog, DiscardDialog, NamesDialog } from "./EditorDialogs.jsx";
+import { DeleteDialog, DiscardDialog, SaveDialog } from "./EditorDialogs.jsx";
 import { Enhance } from "./Enhance.jsx";
-import { hasAdjustments } from "./adjustments.js";
+import { hasAdjustments, sameAdjustments } from "./adjustments.js";
+import { tooLong } from "./bulk.js";
 import { useAsyncAction } from "./useAsyncAction.js";
-import { preparePrint, openImage, api, photoPath, saveFile } from "./client.js";
+import {
+  preparePrint,
+  openImage,
+  api,
+  photoPath,
+  request,
+  saveFile,
+} from "./client.js";
 import { useLeaveGuard } from "./navigation.js";
-import { facesAfterEdit, findEdit, sameFrame } from "./reedit.js";
+import { facesAfterEdit, samePoints, savedEdit, stampScan } from "./reedit.js";
 import { extension } from "./pc-folder.js";
 import { withDetails } from "./photo-details.js";
 import { turnUpright } from "./upright.js";
@@ -52,7 +61,7 @@ function usePreview(blob) {
 }
 
 async function readPhoto(print, kind) {
-  const response = await fetch(photoPath(print, kind));
+  const response = await request(photoPath(print, kind));
   if (!response.ok)
     throw new Error("Could not open the " + kind + ". Try again.");
   return response.blob();
@@ -70,26 +79,33 @@ export function Editor({
   session,
   editCopy,
   pager,
+  parent = "Archive",
 }) {
   const isNew = !!print.file;
   const [faces, setFaces] = useState(null);
   const [namesEdited, setNamesEdited] = useState(false);
   const [title, setTitle] = useState(print.title);
   const [taken, setTaken] = useState(print.taken || "");
-  const [notes, setNotes] = useState(print.notes || "");
+  // Line breaks are saved the way a form sends them. Text fields differ.
+  const savedNotes = (print.notes || "").replaceAll("\r\n", "\n");
+  const [notes, setNotes] = useState(savedNotes);
   const [back, setBack] = useState(print.receivedBack || null);
   const [carry, setCarry] = useState(!!session?.sharedDate);
   const [side, setSide] = useState("front");
   const [reopened, setReopened] = useState(null);
   const source = isNew ? print : reopened;
   const automatic = !!(session?.phone || print.copy);
-  const [crop, setCrop] = useState(() =>
-    automatic && canAutoCrop(print.corners) ? print.corners : fullFrame,
+  const [crop, setCrop] = useState(
+    () =>
+      print.edit?.corners ??
+      (automatic && canAutoCrop(print.corners) ? print.corners : fullFrame),
   );
   const [triedCrop, setTriedCrop] = useState(automatic);
-  const [turns, setTurns] = useState(print.turns || 0);
-  const [enhance, setEnhance] = useState(automatic ? "light" : "natural");
-  const [adjustments, setAdjustments] = useState({});
+  const [turns, setTurns] = useState(print.edit?.turns ?? print.turns ?? 0);
+  const [enhance, setEnhance] = useState(
+    print.edit?.enhance ?? (automatic ? "light" : "natural"),
+  );
+  const [adjustments, setAdjustments] = useState(print.edit?.adjustments ?? {});
   const [alternate, setAlternate] = useState(false);
   const [preview, setPreview] = useState(null);
   const [fault, setFault] = useState("");
@@ -101,7 +117,7 @@ export function Editor({
   const heading = useRef(null);
   const discard = useRef(null);
   const remove = useRef(null);
-  const names = useRef(null);
+  const confirm = useRef(null);
   const leaveBy = useRef(close);
   const tools = useRef(null);
 
@@ -111,14 +127,25 @@ export function Editor({
   const cropped = hasCrop(crop);
   const custom = hasAdjustments(adjustments);
   const adjusted = cropped || turns !== 0 || enhance !== "natural" || custom;
-  // What the saved scan looks like, as far as it could be recognized.
-  const before = reopened?.edit;
-  const photoChanged =
-    !!reopened &&
-    (!before ||
-      !sameFrame(before, edit) ||
-      enhance !== before.enhance ||
-      custom);
+  // How the saved scan was made, as far as that is known. Without its colors,
+  // the original photo cannot give the same scan again.
+  const start = reopened?.start;
+  const remade =
+    !!start &&
+    (!samePoints(start.corners, crop) ||
+      enhance !== start.enhance ||
+      !sameAdjustments(start.adjustments, adjustments));
+  const photoChanged = remade || (!!start && turns !== start.turns);
+  const replaces = remade && !start.enhance;
+  // Turning the saved scan itself keeps every correction already in it.
+  const turnScan = !!start && !remade && !reopened.sure;
+  const whole = { corners: fullFrame, turns: 0, enhance: "natural" };
+  const render = turnScan
+    ? {
+        source: reopened.scan,
+        edit: { ...whole, turns: (turns - start.turns + 4) % 4 },
+      }
+    : { source, edit };
   const dirty = !!(
     back ||
     (isNew ? adjusted : photoChanged) ||
@@ -126,11 +153,15 @@ export function Editor({
     namesEdited ||
     title !== print.title ||
     taken !== (print.taken || "") ||
-    notes !== (print.notes || "")
+    notes !== savedNotes
   );
   const named = faces?.filter((f) => f.person.trim()) ?? reopened?.faces ?? [];
   const movedFaces = photoChanged
-    ? facesAfterEdit(named, before, edit)
+    ? facesAfterEdit(
+        named,
+        turnScan ? whole : reopened.framed && start,
+        render.edit,
+      )
     : { kept: named, lost: [] };
   const saveLabel = session
     ? alternate
@@ -188,7 +219,7 @@ export function Editor({
     setFault("");
     // Archive thumbnails and duplicate detection are only needed on save.
     async function preparePreview() {
-      const { output } = await developScan(source.small, edit);
+      const { output } = await developScan(render.source.small, render.edit);
       if (current) return toJpeg(output);
     }
     preparePreview().then(
@@ -202,7 +233,7 @@ export function Editor({
     return () => {
       current = false;
     };
-    // edit is rebuilt on every render from the four values listed here.
+    // render is rebuilt on every render from the values listed here.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [source, turns, enhance, crop, adjustments]);
   const src =
@@ -218,7 +249,7 @@ export function Editor({
     e.preventDefault();
     if ((source && !preview) || e.currentTarget.querySelector("dialog[open]"))
       return;
-    if (movedFaces.lost.length) names.current.open();
+    if (replaces || movedFaces.lost.length) confirm.current.open();
     else save();
   }
   function save() {
@@ -234,10 +265,16 @@ export function Editor({
       }))
         data.set(k, v);
       if (isNew || photoChanged) {
-        const bitmap = await openImage(source.file);
+        const bitmap = await openImage(render.source.file);
         try {
-          const { scan, thumb } = await renderScan(bitmap, edit);
-          data.set("scan", scan);
+          const { scan, thumb } = await renderScan(bitmap, render.edit);
+          data.set(
+            "scan",
+            // A turned scan that was only recognized can be recognized again.
+            turnScan && start.enhance
+              ? scan
+              : await stampScan(scan, turnScan ? null : edit),
+          );
           data.set("thumb", thumb);
         } finally {
           bitmap.close();
@@ -258,7 +295,13 @@ export function Editor({
         );
       if (back) data.set("back", back);
       if (print.transfer) data.set("phoneTransfer", print.transfer);
-      await saved(await api("prints", data), alternate, carry, turns);
+      const result = await api("prints", data).catch((e) => {
+        if (e.status !== 401) throw e;
+        throw new Error(
+          "Your changes are still here. Open PixlBox again, then choose Save.",
+        );
+      });
+      await saved(result, alternate, carry, turns);
     });
   }
   function editPhoto() {
@@ -272,21 +315,58 @@ export function Editor({
       const photo = await preparePrint(original, title, taken);
       const bitmap = await openImage(scan);
       try {
-        const found = await findEdit(photo, bitmap);
-        setCrop(found?.corners ?? fullFrame);
-        setTurns(found?.turns ?? 0);
-        setEnhance(found?.enhance ?? "natural");
-        setAdjustments({});
+        const found = await savedEdit(photo, scan, bitmap);
+        const start = {
+          corners: found?.corners ?? fullFrame,
+          turns: found?.turns ?? 0,
+          enhance: found?.enhance ?? null,
+          adjustments: found?.adjustments ?? {},
+        };
+        setCrop(start.corners);
+        setTurns(start.turns);
+        setEnhance(start.enhance);
+        setAdjustments(start.adjustments);
         setTriedCrop(false);
         setSide("front");
         setReopened({
           ...photo,
-          edit: found,
+          start,
+          framed: !!found,
+          sure: !!found?.sure,
+          scan: { file: scan, small: scaled(bitmap, 1400) },
           faces: people.filter((face) => face.id === print.id),
         });
       } finally {
         bitmap.close();
       }
+    });
+  }
+  // Crop and color changes always work from the original photo.
+  function applyCrop(next) {
+    setTriedCrop(true);
+    setCrop(next);
+    setEnhance((current) => current ?? "natural");
+  }
+  // Keep the saved scan and carry this edit over to a second print.
+  function copyEdit() {
+    setWorking("copy");
+    run(async () => {
+      const { file, small, width, height, corners } = reopened;
+      editCopy({
+        id: crypto.randomUUID(),
+        file,
+        small,
+        width,
+        height,
+        corners,
+        title: title.slice(0, 153) + " (copy)",
+        taken,
+        notes,
+        receivedBack:
+          back || (print.hasBack ? await readPhoto(print, "back") : null),
+        copy: true,
+        edit,
+      });
     });
   }
   function copyOriginal() {
@@ -327,7 +407,7 @@ export function Editor({
   const enhanceButton = (
     <Enhance
       image={source?.small}
-      edit={edit}
+      edit={{ ...edit, enhance: enhance ?? "natural" }}
       disabled={busy}
       frontOnly={side === "back"}
       onApply={(preset, values) => {
@@ -348,7 +428,7 @@ export function Editor({
               disabled={busy}
               onClick={() => leave()}
             >
-              <ArrowLeft /> Archive
+              <ArrowLeft /> {parent}
             </button>
           )}
           {!!(session || !isNew) && (
@@ -375,7 +455,7 @@ export function Editor({
           <button
             type="submit"
             className="primary"
-            disabled={busy || notes.length > 8000 || !!(source && !preview)}
+            disabled={busy || tooLong(notes) || !!(source && !preview)}
           >
             {busy && working === "save" ? "Saving…" : saveLabel}
           </button>
@@ -403,11 +483,13 @@ export function Editor({
         />
       )}
       {!isNew && (
-        <NamesDialog
-          ref={names}
+        <SaveDialog
+          ref={confirm}
+          replaces={replaces}
           lost={movedFaces.lost}
-          known={!!before}
+          known={!!reopened?.framed}
           save={save}
+          copy={namesEdited ? undefined : copyEdit}
         />
       )}
       {!!session && (
@@ -430,6 +512,7 @@ export function Editor({
           )}
         </p>
       )}
+      {session?.notices}
       <div className="workspace">
         <section className="viewer" aria-label="Photo preview">
           <fieldset
@@ -486,11 +569,13 @@ export function Editor({
             !!preview &&
             !!(triedCrop || adjusted || reopened) && (
               <p className="crop-result" role="status">
-                {cropped
-                  ? crop === source.corners
-                    ? "Auto crop applied"
-                    : "Custom crop applied"
-                  : "Full photo"}
+                {!enhance
+                  ? "Saved scan" + (photoChanged ? " · Turned" : "")
+                  : cropped
+                    ? samePoints(crop, source.corners)
+                      ? "Auto crop applied"
+                      : "Custom crop applied"
+                    : "Full photo"}
                 {!!turns &&
                   turns === print.turns &&
                   (print.turnedBy === "last"
@@ -510,11 +595,11 @@ export function Editor({
                 {!!reopened && (
                   <span>
                     {" "}
-                    {!before
-                      ? "The earlier crop and colors are not stored, so this starts again from your original photo."
-                      : !before.enhance
-                        ? "The earlier colors are not stored, so they start again from your original photo."
-                        : "You are editing from your original photo, which never changes."}
+                    {start.enhance
+                      ? "You are editing from your original photo, which never changes."
+                      : replaces
+                        ? "This starts again from your original photo. PixlBox asks before it replaces your saved scan."
+                        : "Rotate turns this scan as it is. Changing the crop or colors starts again from your original photo."}
                   </span>
                 )}
               </p>
@@ -528,9 +613,8 @@ export function Editor({
                     type="button"
                     onClick={() => {
                       setTriedCrop(true);
-                      setCrop(
-                        cropped || !detected ? fullFrame : source.corners,
-                      );
+                      if (cropped || detected)
+                        applyCrop(cropped ? fullFrame : source.corners);
                     }}
                   >
                     <ScanLine /> {cropped ? "Full photo" : "Auto crop"}
@@ -541,10 +625,7 @@ export function Editor({
                   corners={crop}
                   turns={turns}
                   disabled={busy}
-                  onApply={(next) => {
-                    setTriedCrop(true);
-                    setCrop(next);
-                  }}
+                  onApply={applyCrop}
                 />
                 <button
                   disabled={busy}
@@ -663,8 +744,11 @@ export function Editor({
               busy={busy}
             />
           )}
-          {notes.length > 8000 && (
-            <p role="alert">Shorten your notes to 8,000 characters.</p>
+          {!!tooLong(notes) && (
+            <p role="alert">
+              Shorten your notes to 8,000 characters. Each line break counts as
+              two.
+            </p>
           )}
           {!!isNew && !session?.phone && !print.copy && (
             <label className="carry">

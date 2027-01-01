@@ -8,8 +8,17 @@ import { archive } from "../server.js";
 // A temporary archive with public sample prints, oldest first.
 export async function withPrints(page, prints, run, options = {}) {
   const directory = await mkdtemp(join(tmpdir(), "pixlbox-ui-"));
-  const server = archive({ directory, ...options }).listen(0, "127.0.0.1");
-  await once(server, "listening");
+  let server;
+  async function start(port = 0) {
+    server = archive({ directory, ...options }).listen(port, "127.0.0.1");
+    await once(server, "listening");
+  }
+  const stop = () =>
+    new Promise((resolve) => {
+      server.close(resolve);
+      server.closeAllConnections();
+    });
+  await start();
   const base = "http://127.0.0.1:" + server.address().port;
   const problems = [];
   page.on("pageerror", (e) => problems.push(e.message));
@@ -33,6 +42,8 @@ export async function withPrints(page, prints, run, options = {}) {
     base,
     save,
     button,
+    stop,
+    start: () => start(new URL(base).port),
     click: (name) => button(name).click(),
     cards: page
       .getByRole("region", { name: "Prints", exact: true })
@@ -73,10 +84,7 @@ export async function withPrints(page, prints, run, options = {}) {
     expect(problems).toEqual([]);
   } finally {
     await page.close();
-    await new Promise((resolve) => {
-      server.close(resolve);
-      server.closeAllConnections();
-    });
+    if (server.listening) await stop();
     await rm(directory, { recursive: true, force: true });
   }
 }

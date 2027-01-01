@@ -9,7 +9,8 @@ import { archive } from "../server.js";
 import { snapshot } from "../backup.js";
 import { matchFaces } from "../src/match.js";
 import {
-  dateFromPath,
+  dateFromFolders,
+  looksPaired,
   planImport,
   exportPrints,
   sidecar,
@@ -37,32 +38,59 @@ test("folder pairs respect directories, and lone backs and ambiguous matches sta
       ["dog", undefined],
     ],
   );
-  assert.equal(warnings.length, 4);
+  assert.deepEqual(warnings, [
+    "z/.hidden.jpg · hidden file or folder",
+    "z/paper.txt · not a JPEG, PNG or WebP photo",
+    "y/fair · no matching front",
+    "z/scan · ambiguous pair",
+  ]);
 });
-test("folder and file names suggest a date, but counters and scan days do not", () => {
+test("a folder without usable photos says why, and system files are not listed", () => {
+  const { items, warnings } = planImport(
+    [
+      "Box/IMG_1.HEIC",
+      "Box/old.tif",
+      "Box/.DS_Store",
+      "Box/Thumbs.db",
+      "Box/desktop.ini",
+      "Box/._IMG_1.jpg",
+    ].map((webkitRelativePath) => ({ webkitRelativePath })),
+  );
+  assert.deepEqual(items, []);
+  assert.deepEqual(warnings, [
+    "Box/IMG_1.HEIC · HEIC file, convert it to JPEG first",
+    "Box/old.tif · TIF file, convert it to JPEG first",
+  ]);
+  const names = (...list) => list.map((name) => ({ name }));
+  assert.ok(looksPaired(names("Fair.jpg", "Fair_a.jpg", "Fair_b.jpg")));
+  assert.ok(!looksPaired(names("Fair.jpg", "Lake.jpg")));
+});
+test("folder names suggest a date, but file names and scan days do not", () => {
   for (const [path, date] of [
-    ["1978 Christmas/tree", "Christmas 1978"],
-    ["Photos/1978 Christmas/IMG_1945", "Christmas 1978"],
-    ["Summer '78/a", "Summer 1978"],
-    ["1970s/Fair 1974", "1974"],
-    ["Box 3/Fair_1941", "1941"],
-    ["1970s/Fair", "1970s"],
-    ["1975-1979/porch", "1975-1979"],
-    ["1978_07_04 Picnic/porch", "1978-07-04"],
-    ["Scandinavia 1978/fjord", "1978"],
-    ["Scans 2024/porch", ""],
-    ["Family/Scan_1978", ""],
-    ["Family/1978", ""],
-    ["1965 and 1971/porch", ""],
-    ["Plans 2999/porch", ""],
-    ["Family/porch", ""],
+    ["1978 Christmas/", "Christmas 1978"],
+    ["Photos/1978 Christmas/", "Christmas 1978"],
+    ["Summer '78/", "Summer 1978"],
+    ["1970s/Fair 1974/", "1974"],
+    ["1970s/Fair/", "1970s"],
+    ["1975-1979/", "1975-1979"],
+    ["1978_07_04 Picnic/", "1978-07-04"],
+    ["Scandinavia 1978/", "1978"],
+    ["Scans 2024/", ""],
+    ["1965 and 1971/", ""],
+    ["Plans 2999/", ""],
+    ["Family/", ""],
+    ["", ""],
   ])
-    assert.equal(dateFromPath(path), date, path);
+    assert.equal(dateFromFolders(path), date, path);
   const { items } = planImport([
     { webkitRelativePath: "1978 Christmas/Tree_front.jpg" },
     { webkitRelativePath: "1978 Christmas/Tree_back.jpg" },
+    { webkitRelativePath: "Box 3/Fair 1941.jpg" },
   ]);
-  assert.equal(items[0].taken, "Christmas 1978");
+  assert.deepEqual(
+    items.map((item) => item.taken),
+    ["Christmas 1978", ""],
+  );
 });
 test("Epson FastFoto sets keep the original, its enhanced copy and the back together", () => {
   const plan = (...names) =>

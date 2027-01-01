@@ -16,9 +16,10 @@ import {
   scaled,
 } from "./imaging.js";
 import { planImport, exportPrints } from "./transfer.js";
+import { stampScan } from "./reedit.js";
 import { useLeaveGuard } from "./navigation.js";
 import { useAsyncAction } from "./useAsyncAction.js";
-import { api, openImage, saveFile } from "./client.js";
+import { api, openImage, request, saveFile } from "./client.js";
 
 export function Import({ close, startBatch, imported }) {
   const folder = useRef(),
@@ -78,22 +79,26 @@ export function Import({ close, startBatch, imported }) {
           continue;
         }
         setIndex(++n);
+        // Name the side that failed, not always the front.
+        let opened = item.file;
+        const openSide = (side) => openImage((opened = side));
         try {
           const { file, back, enhanced, title, taken } = item;
-          if (back) (await openImage(back)).close();
-          if (enhanced) (await openImage(file)).close();
+          if (back) (await openSide(back)).close();
+          if (enhanced) (await openSide(file)).close();
           // Keep the scanner's own correction as the edited scan.
-          const bitmap = await openImage(enhanced || file);
+          const bitmap = await openSide(enhanced || file);
           try {
             const outline = autoCrop
               ? detectPrint(scaled(bitmap, 1400))
               : fullFrame;
             const crop = canAutoCrop(outline);
-            const { scan, thumb } = await renderScan(bitmap, {
+            const edit = {
               corners: crop ? outline : fullFrame,
               turns: 0,
               enhance: "natural",
-            });
+            };
+            const { scan, thumb } = await renderScan(bitmap, edit);
             const form = new FormData();
             for (const [k, v] of Object.entries({
               bulk: "1",
@@ -102,11 +107,13 @@ export function Import({ close, startBatch, imported }) {
               taken: useDates ? taken : "",
               notes: "",
               original: file,
-              scan,
+              // The original cannot give the scanner's correction again.
+              scan: await stampScan(scan, enhanced ? null : edit),
               thumb,
             }))
               form.set(k, v);
             if (back) form.set("back", back);
+            opened = file;
             const result = await api("prints", form);
             if (result.duplicate) summary.duplicate++;
             else {
@@ -117,21 +124,25 @@ export function Import({ close, startBatch, imported }) {
             bitmap.close();
           }
         } catch (err) {
-          summary.failures.push(
-            (item.file.webkitRelativePath || item.file.name) +
-              " · " +
-              err.message,
-          );
           summary.waiting.push(item);
+          if (err.offline) {
+            // Every other file would fail the same way. Wait for a retry.
+            stop.current = true;
+            summary.offline = err.message;
+          } else
+            summary.failures.push(
+              (opened.webkitRelativePath || opened.name) + " · " + err.message,
+            );
         }
       }
       setReport(summary);
       setPlan({ ...plan, items: summary.waiting });
       setIndex(0);
-      if (summary.saved) void imported();
+      if (summary.saved || summary.duplicate) void imported();
     });
   }
   const dated = plan?.items.some((item) => item.taken);
+  const nothing = !!plan && !report && !plan.items.length;
   return (
     <section className="importer">
       <dialog className="discard" ref={leaving} aria-labelledby="stop-title">
@@ -210,6 +221,7 @@ export function Import({ close, startBatch, imported }) {
                   " · " + report.cropped + " cropped automatically"}
               </p>
             )}
+            {!!report?.offline && <p role="alert">{report.offline}</p>}
             {!!report?.failures.length && (
               <ul role="alert">
                 {report.failures.map((x, i) => (
@@ -217,8 +229,14 @@ export function Import({ close, startBatch, imported }) {
                 ))}
               </ul>
             )}
+            {!!nothing && (
+              <p role="alert">
+                No photos PixlBox can import. Convert HEIC or TIFF files to JPEG
+                first.
+              </p>
+            )}
             {!!plan.warnings.length && (
-              <details>
+              <details open={nothing}>
                 <summary>Skipped items ({plan.warnings.length})</summary>
                 <ul>
                   {plan.warnings.map((x, i) => (
@@ -272,8 +290,11 @@ export function Import({ close, startBatch, imported }) {
                       </li>
                     ))}
                 </ul>
-                {plan.items.length > 100 && (
-                  <small>Showing the first 100 prints.</small>
+                {plan.items.length > 6 && (
+                  <small>
+                    Scroll the list to check it.
+                    {plan.items.length > 100 && " It shows the first 100."}
+                  </small>
                 )}
                 {busy ? (
                   <>
@@ -301,7 +322,7 @@ export function Import({ close, startBatch, imported }) {
                 )}
               </>
             )}
-            {!plan.items.length && (
+            {!plan.items.length && !nothing && (
               <button className="primary" onClick={close}>
                 View archive
               </button>
@@ -351,7 +372,7 @@ export function Export({ prints, total }) {
               id: "pixlbox-photos",
             });
       if (kind === "immich") {
-        const name = await exportPrints(root, prints, setProgress);
+        const name = await exportPrints(root, prints, setProgress, request);
         setResult(
           "Saved " +
             count +
@@ -362,7 +383,7 @@ export function Export({ prints, total }) {
         return;
       }
       const { savePhotos } = await import("./save-photos.js");
-      const output = await savePhotos(prints, root, setProgress);
+      const output = await savePhotos(prints, root, setProgress, request);
       if (output.blob) {
         saveFile(output.blob, output.name);
         setResult(

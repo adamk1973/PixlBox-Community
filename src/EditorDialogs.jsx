@@ -107,37 +107,53 @@ export function DeleteDialog({ ref, print, session, hasBack, dirty, remove }) {
   );
 }
 
-export function NamesDialog({ ref, lost, known, save }) {
+// Asked before Save changes takes away something that cannot be made again.
+export function SaveDialog({ ref, replaces, lost, known, save, copy }) {
   const dialog = useRef(null);
   useImperativeHandle(ref, () => ({ open: () => dialog.current.showModal() }));
   const names = [...new Set(lost.map((face) => face.person))].join(", ");
+  const choose = (action) => () => {
+    dialog.current.close();
+    action();
+  };
   return (
     <dialog
       className="discard delete-dialog"
       ref={dialog}
-      aria-labelledby="names-title"
+      aria-labelledby="confirm-title"
     >
-      <h2 id="names-title">Remove names from this print?</h2>
-      <p>
-        {known
-          ? "The new crop leaves out these faces: "
-          : "PixlBox can’t tell where these faces are after this edit: "}
-        <strong>{names}</strong>. Saving clears their names and face examples
-        from this print. You can find faces again afterwards.
-      </p>
+      <h2 id="confirm-title">
+        {replaces
+          ? "Replace your saved scan?"
+          : "Remove names from this print?"}
+      </h2>
+      {!!replaces && (
+        <p>
+          This replaces your saved scan with a new one made from the original
+          photo. PixlBox can’t repeat the crop or colors the saved scan has now.
+          {!!copy && " Choose Edit a copy to keep both."}
+        </p>
+      )}
+      {!!names && (
+        <p>
+          {known
+            ? "The new crop leaves out these faces: "
+            : "PixlBox can’t tell where these faces are after this edit: "}
+          <strong>{names}</strong>. Saving clears their names and face examples
+          from this print. You can find faces again afterwards.
+        </p>
+      )}
       <div className="controls">
         <button type="button" onClick={() => dialog.current.close()}>
           Keep editing
         </button>
-        <button
-          className="delete-print"
-          type="button"
-          onClick={() => {
-            dialog.current.close();
-            save();
-          }}
-        >
-          Save and remove names
+        {!!(replaces && copy) && (
+          <button type="button" onClick={choose(copy)}>
+            Edit a copy
+          </button>
+        )}
+        <button className="delete-print" type="button" onClick={choose(save)}>
+          {replaces ? "Replace saved scan" : "Save and remove names"}
         </button>
       </div>
     </dialog>
