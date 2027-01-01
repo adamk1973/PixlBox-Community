@@ -81,7 +81,7 @@ function Preview({ label, file, paired, edit }) {
   );
 }
 
-function Capture({ label, choose, busy, cancel, remove }) {
+function Capture({ label, choose, busy, quiet, cancel, remove }) {
   const camera = useRef(),
     library = useRef();
   function change(e) {
@@ -108,7 +108,10 @@ function Capture({ label, choose, busy, cancel, remove }) {
         ref={library}
         onChange={change}
       />
-      <button className="primary" onClick={() => camera.current.click()}>
+      <button
+        className={quiet ? "" : "primary"}
+        onClick={() => camera.current.click()}
+      >
         <Camera />
         Take photo
       </button>
@@ -185,21 +188,25 @@ function Scanner() {
   const [editing, setEditing] = useState("");
   const { busy, error, setError, run } = useAsyncAction();
   const review = front && !editing;
+  // Nothing can be sent for now. Lead with that instead of the camera.
+  const lost = connected && !!problem && !front && !editing;
   const title = !connected
     ? "Connecting to your PC…"
-    : editing === "Back"
-      ? back
-        ? "Edit the back"
-        : "Add the back"
-      : editing
-        ? "Retake the front"
-        : review
-          ? back
-            ? "Both sides"
-            : "Check your photo"
-          : saved || waiting
-            ? "Next print"
-            : "Scan a print";
+    : lost
+      ? "Reconnect to your PC"
+      : editing === "Back"
+        ? back
+          ? "Edit the back"
+          : "Add the back"
+        : editing
+          ? "Retake the front"
+          : review
+            ? back
+              ? "Both sides"
+              : "Check your photo"
+            : saved || waiting
+              ? "Next print"
+              : "Scan a print";
   const heading = useRef(null);
   const discard = useRef(null);
   const [removed, setRemoved] = useState(false);
@@ -262,7 +269,7 @@ function Scanner() {
         if (turn === version)
           setProblem(
             e instanceof TypeError || e.name === "TimeoutError"
-              ? "Can’t reach your PC. Check Wi-Fi and keep the scan session open."
+              ? "Can’t reach your PC. The session may have ended. Check Wi-Fi, or start a new session on your PC and scan the new code."
               : e.message,
           );
       }
@@ -398,7 +405,7 @@ function Scanner() {
               </button>
             </div>
           </dialog>
-          {!connected && !!problem && <p role="alert">{problem}</p>}
+          {!!(problem && (lost || !connected)) && <p role="alert">{problem}</p>}
           {!!problem && !!sent.length && <Unsaved prints={sent} />}
           {!!connected &&
             (review ? (
@@ -457,16 +464,19 @@ function Scanner() {
                       : waiting + " prints waiting for review on your PC"}
                   </p>
                 )}
-                <p>
-                  {editing === "Back"
-                    ? "Photograph any handwriting on the back. Both sides will travel together."
-                    : "Place the print on a plain surface. Leave a little space around all four edges for cropping."}
-                </p>
+                {!lost && (
+                  <p>
+                    {editing === "Back"
+                      ? "Photograph any handwriting on the back. Both sides will travel together."
+                      : "Place the print on a plain surface. Leave a little space around all four edges for cropping."}
+                  </p>
+                )}
                 {!!busy && <p role="status">Checking photo…</p>}
-                {!!(error || problem) && !busy && (
+                {!!(error || (problem && !lost)) && !busy && (
                   <p role="alert">{error || problem}</p>
                 )}
                 <Capture
+                  quiet={lost}
                   label={editing || "Front"}
                   choose={choose}
                   busy={busy}

@@ -124,7 +124,8 @@ test("Next and Previous follow the list, arrow keys included", async ({
       await page.getByRole("button", { name: /Picnic/ }).click();
       await page.keyboard.press("ArrowRight");
       await expect(title).toHaveValue("Fair");
-      await click("Archive");
+      // The way back is named after the list it opens.
+      await click("Timeline");
       await expect(page.getByRole("button", { name: /^Fair/ })).toBeFocused();
     },
   );

@@ -1,3 +1,5 @@
+import { fold } from "./search.js";
+
 // A two-digit year is read as 19xx only when 20xx would still be in the future.
 // In 2027 that makes '28 to '99 clear, while '00 to '27 could be either century
 // and stays under "Other dates" until someone writes the year in full.
@@ -102,6 +104,18 @@ export function savedNames(print) {
   return [...new Set(names.map((name) => name.trim()).filter(Boolean))];
 }
 
+// "José" and "Jose" are one person in the filter. Show the spelling with accents.
+function peopleIn(entries) {
+  const people = new Map();
+  for (const name of entries.flatMap((entry) => entry.names)) {
+    const key = fold(name),
+      shown = people.get(key);
+    if (!shown || name.normalize("NFD").length > shown.normalize("NFD").length)
+      people.set(key, name);
+  }
+  return [...people.values()].sort((a, b) => a.localeCompare(b));
+}
+
 export function buildTimeline(prints, { decade, year, person } = {}) {
   const entries = prints
     .filter((print) => !print.removed)
@@ -116,9 +130,8 @@ export function buildTimeline(prints, { decade, year, person } = {}) {
         (a.year || "9999").localeCompare(b.year || "9999"),
     );
   const decades = [...new Set(entries.map((entry) => entry.decade))];
-  const people = [...new Set(entries.flatMap((entry) => entry.names))].sort(
-    (a, b) => a.localeCompare(b),
-  );
+  const people = peopleIn(entries);
+  const who = person && fold(person);
   const years = new Set();
   const groups = new Map();
   let count = 0;
@@ -126,7 +139,7 @@ export function buildTimeline(prints, { decade, year, person } = {}) {
     if (decade && entry.decade !== decade) continue;
     if (entry.year) years.add(entry.year);
     if (year && entry.year !== year) continue;
-    if (person && !entry.names.includes(person)) continue;
+    if (who && !entry.names.some((name) => fold(name) === who)) continue;
     if (!groups.has(entry.decade)) groups.set(entry.decade, []);
     groups.get(entry.decade).push(entry);
     count++;

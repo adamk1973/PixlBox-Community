@@ -91,20 +91,21 @@ Enter `http://127.0.0.1:4377` in your browser. Press Ctrl+C to stop. The default
 1. Choose **Scan with phone**, **Choose photos** or **Import a folder**. To look around first, choose **Try a sample print** from the Library of Congress. Once you have prints, the same choices are under **Add prints**. You can cancel before saving.
 2. Check the preview. Choose **Auto crop** to use a detected outline, **Adjust crop** to position the four corners yourself or **Full photo** to undo a crop. In Adjust crop, drag the handles or use the arrow keys. Shift and an arrow move a corner farther. Choose rotation, faded color restoration or negative conversion before saving.
 3. Add the back now or reopen the saved print and attach it later. Review the images and enter a title, date and notes.
-4. Save. Reopen the print to download its unmodified originals or the edited front as a JPEG. Search matches title, date and notes.
+4. Save. Reopen the print to download its unmodified originals or the edited front as a JPEG. Search matches title, date, notes and names, with or without accents.
 
 Choose JPEG, PNG or WebP files up to 32 MiB and 64 megapixels each. A saved original cannot be replaced. If you attached the wrong back, open the print, choose **Replace back** and save. Keep separate originals.
 
 ## Browse and change prints
 
 - Open a print and use **Next** and **Previous**, or the left and right arrow keys, to move through the prints you filtered. Your browser’s Back button returns to the archive.
-- **Edit photo** changes the crop, rotation or colors of a saved print. It works from the untouched original. Named faces follow the change. PixlBox tells you before saving if a new crop would cut one out.
+- **Edit photo** changes the crop, rotation or colors of a saved print. PixlBox remembers how each scan was made, so you can carry on from your last crop, preset and sliders. It works from the untouched original. Named faces follow the change. PixlBox tells you before saving if a new crop would cut one out.
+- Some scans cannot be made again from the original, such as a FastFoto corrected copy. **Rotate** turns those as they are. If you change their crop or colors, PixlBox asks before it replaces the saved scan. **Edit a copy** keeps both.
 - **Select** marks several prints at once. Set one date, add the same note or move them to Trash. If a print was changed elsewhere, only that print is skipped and you can retry it.
 - Dates can be written the way you remember them. “Summer ’82” appears under 1982 in the timeline.
 
 ## Review and empty Trash
 
-In **Print details**, choose **Delete → Move to Trash**. Both sides stay together in your local archive, even after restarting PixlBox. Open **Trash** at the top of the archive and select a print to preview it. **Close** leaves it there. **Restore** returns it to the archive.
+In **Print details**, choose **Delete → Move to Trash**. Both sides stay together in your local archive, even after restarting PixlBox. Open **Trash** at the top of the archive and select a print to preview it. **Close** leaves it there. **Restore** returns it to the archive. **Restore all** returns everything in Trash. Search first to restore only the prints that match.
 
 Prints stay in Trash until you act. To remove all of them, clear any search, select **Empty Trash**, check the count and confirm **Delete forever**. This permanently removes the originals, scans, backs, notes and face data for those prints. PixlBox overwrites the deleted photos and returns the space to your disk in the background. You can keep working. Separate files, exports and backups are unaffected.
 
@@ -138,7 +139,7 @@ Open **Enhance** on the computer. **Automatic** shows all five presets. Choose *
 
 For more control, choose **Manual**. Adjust brightness, contrast, shadows, highlights, saturation, warmth and sharpness on top of the selected preset. Switching presets keeps your adjustments. **Reset sliders** leaves only the preset. **Cancel** discards changes made since opening Enhance. The usual save button stores the scan and preserves your original.
 
-For a saved print, use **Edit a copy → Enhance** for the full controls, or **Compare colors** to preview a restoration next to the original and download a separate JPEG. The saved scan stays unchanged.
+For a saved print, use **Edit photo → Enhance** for the same controls, or **Edit a copy** to leave the saved scan alone. **Compare colors** previews a restoration next to the original and downloads a separate JPEG. It never changes the saved scan.
 
 Choose **Timeline** in a populated archive. Filter by decade, year or a person whose name you have saved. A date such as “Summer 1968” belongs to 1968. A decade alone stays approximate. Prints without a date and those without a single clear decade remain available. Open a print to edit its details and return to the same filters.
 
@@ -146,17 +147,17 @@ Choose **Timeline** in a populated archive. Filter by decade, year or a person w
 
 Choose **Add prints → Import a folder**, then select a folder on your computer, mapped drive or mounted NAS. Desktop Edge or Chrome supports whole folders. You can also select multiple files. This copies images into local storage. Allow room for originals, scans and thumbnails. Keep the live database on a local disk.
 
-- Keep pairs in the same folder. Use `pic_front.jpg` with `pic_back.jpg`, `pic_a.jpg` with `pic_b.jpg`, or `pic.jpg` with `pic_b.jpg`. Epson FastFoto folders work as they are. `pic.jpg` is kept as the original, its color-corrected `pic_a.jpg` becomes the edited scan and `pic_b.jpg` is the back. Suffixes are case insensitive. Check filenames before importing. Ambiguous groups and lone backs are skipped.
+- Keep pairs in the same folder. Use `pic_front.jpg` with `pic_back.jpg`, `pic_a.jpg` with `pic_b.jpg`, or `pic.jpg` with `pic_b.jpg`. Epson FastFoto folders work as they are. `pic.jpg` is kept as the original, its color-corrected `pic_a.jpg` becomes the edited scan and `pic_b.jpg` is the back. PixlBox never replaces that corrected scan without asking. **Choose photos** does not pair files. Suffixes are case insensitive. Check filenames before importing. Ambiguous groups and lone backs are skipped. Convert HEIC and TIFF files to JPEG first. **Skipped items** gives the reason for each file.
 - The preview lists up to 100 matching rows. The total covers the entire selection. All accepted rows are included when you click **Import prints**. Split very large collections into smaller batches.
-- **Use folder years as dates** fills in a date when a folder name contains a year, such as `1962 Lake`. **Crop and straighten automatically** helps with prints that were photographed or scanned with a border around them.
-- Prints save one at a time with natural color. Pause after the current print or retry failed files. Fronts that are already in the archive are skipped, including prints you saved by hand. A conflicting back needs review.
+- **Use folder years as dates** fills in a date when a folder name contains a year, such as `1962 Lake`. Years in file names are ignored. **Crop and straighten automatically** helps with prints that were photographed or scanned with a border around them.
+- Prints save one at a time with natural color. Pause after the current print or retry failed files. If PixlBox stops, the import waits until you start it again and choose **Retry remaining**. Fronts that are already in the archive are skipped, including prints you saved by hand. A conflicting back needs review.
 - A NAS is a file source and backup destination. There is no live index, shared database or remote login.
 
 ## Find people locally
 
 Open a saved print, expand **People on this print** and select **Find faces locally**. Type names or review suggested matches from other saved prints. **Save changes** keeps named examples in the archive. Clear a name and save to remove its example. Names are searchable.
 
-Scans are analyzed in the browser using the bundled models. The app stores names, face positions and measurements for confirmed examples in SQLite. They are also in backups. Only use this on photos you have permission to process. A match can be wrong, and the detector can miss faces. There is no automatic naming or bulk face processing.
+Scans are analyzed in the browser using the bundled models. The app stores names, face positions and measurements for confirmed examples in SQLite. They are also in backups. Only use this on photos you have permission to process. A match can be wrong, and the detector can miss faces. You can always type names in **Notes**, where search finds them. There is no automatic naming or bulk face processing.
 
 ## Save to computer
 

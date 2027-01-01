@@ -72,7 +72,7 @@ test("family timeline combines dates and confirmed names and returns to the same
     const card = period.getByRole("button", { name: /State fair/ });
     await card.click();
     await expect(page.getByLabel("Date or year")).toHaveValue("September 1941");
-    await click("Archive");
+    await click("Timeline");
     await expect(card).toBeFocused();
     await expect(
       page.getByRole("combobox", { name: "Year", exact: true }),

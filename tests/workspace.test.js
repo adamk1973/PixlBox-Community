@@ -2,9 +2,15 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { ZipReader, BlobReader, Uint8ArrayWriter } from "@zip.js/zip.js";
 import { readFile } from "node:fs/promises";
-import { changePrints, reviewFailures } from "../src/bulk.js";
+import { changePrints, reviewFailures, tooLong } from "../src/bulk.js";
 import { parseRoute, routeHash } from "../src/navigation.js";
-import { facesAfterEdit, likeness } from "../src/reedit.js";
+import { api, openImage } from "../src/client.js";
+import {
+  facesAfterEdit,
+  likeness,
+  readStamp,
+  stampScan,
+} from "../src/reedit.js";
 import { fullFrame, scanSize } from "../src/imaging.js";
 import { savePhotos } from "../src/save-photos.js";
 import { findPrints } from "../src/search.js";
@@ -38,6 +44,70 @@ test("search combines words, sides and missing dates and sorts numbers in titles
   assert.deepEqual(titles({ filter: "undated" }), ["Fair 2"]);
   assert.deepEqual(titles({ sort: "title" }), ["Fair 2", "Fair 10", "Lake"]);
   assert.equal(prints[0].title, "Fair 10");
+});
+
+test("search ignores accents and how letters were composed, both ways", () => {
+  const prints = [
+    { title: "José at the café", taken: "", notes: "", people: "Zoë" },
+    { title: "Jose\u0301".normalize("NFD"), taken: "", notes: "" },
+    { title: "Jose", taken: "", notes: "Łódź, Grüße, O’Brien" },
+  ];
+  const count = (query) => findPrints(prints, { query }).length;
+  for (const query of ["jose", "JOSÉ", "jose\u0301"])
+    assert.equal(count(query), 3, query);
+  for (const query of ["cafe", "zoe", "ZOE\u0308", "lodz", "grusse", "o'brien"])
+    assert.equal(count(query), 1, query);
+  assert.equal(count("josa"), 0);
+});
+
+test("a stopped server is named in plain words", async (t) => {
+  t.mock.method(globalThis, "fetch", async () => {
+    throw new TypeError("Failed to fetch");
+  });
+  await assert.rejects(api("prints"), {
+    offline: true,
+    message: /isn’t running/,
+  });
+  fetch.mock.mockImplementation(async () => new Response('{"prints'));
+  await assert.rejects(api("prints"), { offline: true });
+  fetch.mock.mockImplementation(async () => {
+    throw new DOMException("Stopped", "AbortError");
+  });
+  await assert.rejects(api("prints"), { name: "AbortError" });
+  await assert.rejects(openImage(new File([], "a.jpg")), /is empty/);
+});
+
+test("a scan remembers the edit that made it and stays a readable JPEG", async () => {
+  const photo = await readFile(new URL("../public/cover.jpg", import.meta.url));
+  const scan = new Blob([photo], { type: "image/jpeg" });
+  const read = async (blob) => readStamp(Buffer.from(await blob.arrayBuffer()));
+  const edit = {
+    corners: [
+      [0.1, 0.1],
+      [0.9, 0.12],
+      [0.9, 0.9],
+      [0.1, 0.9],
+    ],
+    turns: 3,
+    enhance: "restore",
+    adjustments: { brightness: -12, sharpness: 30 },
+  };
+  assert.equal(await read(scan), undefined);
+  const stamped = await stampScan(scan, edit);
+  assert.deepEqual(await read(stamped), edit);
+  const bytes = Buffer.from(await stamped.arrayBuffer());
+  const added = bytes.length - photo.length;
+  // JFIF stays first, and everything after the note is untouched.
+  assert.ok(bytes.subarray(0, 20).equals(photo.subarray(0, 20)));
+  assert.ok(bytes.subarray(20 + added).equals(photo.subarray(20)));
+  for (const bad of [
+    null,
+    { ...edit, turns: 4 },
+    { ...edit, enhance: "sepia" },
+    { ...edit, corners: [] },
+    { ...edit, adjustments: { brightness: 900 } },
+  ])
+    assert.equal(await read(await stampScan(scan, bad)), null);
 });
 
 test("bulk changes send each version, collect failures and never repeat a saved note", async () => {
@@ -94,6 +164,36 @@ test("bulk changes send each version, collect failures and never repeat a saved 
     () => assert.fail("must not be sent"),
   );
   assert.match(long.failed[0].message, /8,000/);
+  // A line break counts as two characters, as on the server.
+  for (const lineBreak of ["\n", "\r\n"]) {
+    assert.ok(!tooLong(("x" + lineBreak).repeat(2666) + "xx"));
+    assert.ok(tooLong(("x" + lineBreak).repeat(2666) + "xxx"));
+  }
+});
+
+test("restoring a selection reviews what is still in Trash, and a stopped server ends the run", async () => {
+  const prints = ["1", "2", "3"].map((id) => ({ id, version: 2, removed: 1 }));
+  const sent = [];
+  const { failed } = await changePrints(
+    prints,
+    "restore",
+    "",
+    async (path, body) => {
+      sent.push([path, body]);
+      throw Object.assign(new Error("Not running"), { offline: true });
+    },
+  );
+  assert.deepEqual(sent, [["prints/1/restore", "2"]]);
+  assert.equal(failed.length, 3);
+  const review = reviewFailures(
+    failed,
+    [{ ...prints[0], removed: 0 }, prints[1]],
+    "restore",
+  );
+  assert.deepEqual(
+    [review.saved, review.ready, review.gone].map((l) => l.map((p) => p.id)),
+    [["1"], ["2"], ["3"]],
+  );
 });
 
 test("faces follow a known crop and are listed as lost otherwise", () => {

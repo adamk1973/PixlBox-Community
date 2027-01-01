@@ -8,7 +8,8 @@ import {
   Monitor,
 } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
-import { api, openImage, preparePrint } from "./client.js";
+import { api, openImage, preparePrint, request } from "./client.js";
+import { looksPaired } from "./transfer.js";
 import { layoutOf, turnUpright, warmUpright } from "./upright.js";
 import { useLeaveGuard } from "./navigation.js";
 import { useAsyncAction } from "./useAsyncAction.js";
@@ -23,7 +24,7 @@ function connectionName(name) {
   return name;
 }
 async function receive(owner, id) {
-  const res = await fetch("/api/phone/receive/" + id, {
+  const res = await request("/api/phone/receive/" + id, {
     method: "POST",
     headers: { "X-PixlBox": "1" },
     body: owner,
@@ -50,7 +51,8 @@ export function ScanSession({ initial, close, saved, Editor, catalog }) {
   const [sharedDate, setSharedDate] = useState("");
   const [link, setLink] = useState(null);
   const [status, setStatus] = useState(null);
-  const [issue, setIssue] = useState("");
+  const [paired, setPaired] = useState(() => looksPaired(queue));
+  const [issue, setIssue] = useState(null);
   const [failed, setFailed] = useState(false);
   const [net, setNet] = useState(null);
   const [address, setAddress] = useState("");
@@ -67,15 +69,18 @@ export function ScanSession({ initial, close, saved, Editor, catalog }) {
     if (!phone) return;
     let current = true;
     setNet(null);
-    setIssue("");
+    setIssue(null);
     api("phone/networks")
       .then((data) => {
         if (!current) return;
         setNet(data);
         setAddress(data.networks[0]?.address || "");
       })
-      .catch(() => {
-        if (current) setIssue("Could not check this computer’s network.");
+      .catch((e) => {
+        if (!current) return;
+        setIssue(
+          e.offline ? e : new Error("Could not check this computer’s network."),
+        );
       });
     return () => {
       current = false;
@@ -91,10 +96,10 @@ export function ScanSession({ initial, close, saved, Editor, catalog }) {
         const s = await api("phone/state", link.owner);
         if (active) {
           setStatus(s);
-          setIssue("");
+          setIssue(null);
         }
       } catch (e) {
-        if (active) setIssue(e.message);
+        if (active) setIssue(e);
       }
       if (active) timer = setTimeout(poll, reviewing ? 4000 : 1200);
     }
@@ -171,7 +176,7 @@ export function ScanSession({ initial, close, saved, Editor, catalog }) {
         setDraft({ ...print, receivedBack: back, transfer: pending });
       } catch (e) {
         setFailed(true);
-        throw e;
+        throw phone ? e : new Error(queue[0].name + " · " + e.message);
       }
     });
     // Only a new print to open should start this, not a changed date or count.
@@ -243,6 +248,13 @@ export function ScanSession({ initial, close, saved, Editor, catalog }) {
                 (unsaved === 1 ? "it" : "them") +
                 " from this PC."
               : "Your source files stay on your computer.")}
+        {!!unsaved &&
+          !!phone &&
+          " Your phone still holds " +
+            (unsaved === 1 ? "it" : "them") +
+            ". Keep its page open to download " +
+            (unsaved === 1 ? "it" : "them") +
+            " there."}
       </p>
       <div className="controls">
         <button
@@ -258,11 +270,16 @@ export function ScanSession({ initial, close, saved, Editor, catalog }) {
       </div>
     </dialog>
   );
+  const pairHint = !phone && !!queue.length && paired && (
+    <p className="trash-help">
+      Some of these files look like two sides of one print. Here each file
+      becomes its own print. To keep sides together, use Import a folder.
+    </p>
+  );
   if (draft)
     return (
       <>
         {finishDialog}
-        {!!issue && <p role="alert">{issue} You can still save this print.</p>}
         <Editor
           key={draft.id}
           print={draft}
@@ -276,6 +293,17 @@ export function ScanSession({ initial, close, saved, Editor, catalog }) {
             sharedDate,
             phone,
             finish,
+            notices: (
+              <>
+                {!!issue && (
+                  <p role="alert">
+                    {issue.message}
+                    {issue.status === 410 && " You can still save this print."}
+                  </p>
+                )}
+                {pairHint}
+              </>
+            ),
           }}
           saved={(p, finish, carry, turns) => {
             lastTurn.current = { layout: layoutOf(draft), turns };
@@ -330,7 +358,8 @@ export function ScanSession({ initial, close, saved, Editor, catalog }) {
           </button>
         </div>
       )}
-      {!!issue && !!phone && <p role="alert">{issue}</p>}
+      {!!issue && !!phone && <p role="alert">{issue.message}</p>}
+      {pairHint}
       {!!error && <p role="alert">{error}</p>}
       {failed ? (
         <div className="controls">
@@ -419,7 +448,7 @@ export function ScanSession({ initial, close, saved, Editor, catalog }) {
                 onClick={() => {
                   setLink(null);
                   setStatus(null);
-                  setIssue("");
+                  setIssue(null);
                 }}
               >
                 Restart pairing
@@ -486,7 +515,9 @@ export function ScanSession({ initial, close, saved, Editor, catalog }) {
             onChange={(e) => {
               const files = Array.from(e.target.files);
               e.target.value = "";
-              if (files.length) setQueue(files);
+              if (!files.length) return;
+              setQueue(files);
+              setPaired(looksPaired(files));
             }}
           />
           <button

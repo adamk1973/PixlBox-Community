@@ -1,13 +1,13 @@
 import React, { useEffect, useRef, useState } from "react";
 import { ArrowRight, Download, SplitSquareHorizontal, X } from "lucide-react";
-import { openImage } from "./client.js";
+import { openImage, request } from "./client.js";
 import { fullFrame, renderScan } from "./imaging.js";
 import "./restoration.css";
 
 async function compare(print, signal) {
   // A saved scan may already have been color corrected. Always start from its
   // untouched front, and only open that large file when the user asks.
-  const response = await fetch("/api/prints/" + print.id + "/original", {
+  const response = await request("/api/prints/" + print.id + "/original", {
     signal,
   });
   if (!response.ok) throw new Error("Could not open the original print.");

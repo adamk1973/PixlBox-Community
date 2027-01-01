@@ -1,3 +1,4 @@
+import { controls } from "./adjustments.js";
 import {
   developScan,
   fullFrame,
@@ -5,12 +6,9 @@ import {
   remapFaces,
   scaled,
   scanSize,
+  validQuad,
 } from "./imaging.js";
 
-// The archive keeps the original and the finished scan, not the steps between
-// them. Most scans are the full photo or the automatic crop, in one of four
-// turns, so those can be recognized and reopened as they were. A crop adjusted
-// by hand cannot, and the edit starts again from the full original.
 const presets = [
   "natural",
   "light",
@@ -18,6 +16,70 @@ const presets = [
   "color-negative",
   "bw-negative",
 ];
+
+// A scan carries the edit that made it in a JPEG application block, which photo
+// viewers ignore. It can never describe another scan, and the archive file and
+// its backups stay as they are. null marks a scan that the original cannot
+// reproduce, such as a scanner's own corrected copy.
+const label = Uint8Array.from("PixlBox edit\0", (c) => c.charCodeAt(0));
+export async function stampScan(scan, edit) {
+  const text = new TextEncoder().encode(JSON.stringify({ v: 1, edit }));
+  const length = 2 + label.length + text.length;
+  const head = new Uint8Array(await scan.slice(0, 6).arrayBuffer());
+  // JFIF readers expect their own block first.
+  const at = head[3] === 0xe0 ? 4 + (head[4] << 8) + head[5] : 2;
+  return new Blob(
+    [
+      scan.slice(0, at),
+      Uint8Array.of(0xff, 0xef, length >> 8, length & 0xff),
+      label,
+      text,
+      scan.slice(at),
+    ],
+    { type: scan.type },
+  );
+}
+// Returns the edit, null when it cannot be repeated, or undefined when the scan
+// was saved without a note.
+export function readStamp(jpeg) {
+  let at = 2;
+  while (jpeg[at] === 0xff && jpeg[at + 1] >= 0xe0 && jpeg[at + 1] <= 0xef) {
+    const end = at + 2 + (jpeg[at + 2] << 8) + jpeg[at + 3];
+    const start = at + 4 + label.length;
+    if (
+      jpeg[at + 1] === 0xef &&
+      label.every((byte, i) => jpeg[at + 4 + i] === byte)
+    )
+      try {
+        const { v, edit } = JSON.parse(
+          new TextDecoder().decode(jpeg.subarray(start, end)),
+        );
+        return v === 1 && validEdit(edit) ? edit : null;
+      } catch {
+        return null;
+      }
+    at = end;
+  }
+}
+const validEdit = (edit) =>
+  !!edit &&
+  validQuad(edit.corners) &&
+  [0, 1, 2, 3].includes(edit.turns) &&
+  presets.includes(edit.enhance) &&
+  Object.entries(edit.adjustments || {}).every(
+    ([key, value]) =>
+      controls.some(([name]) => name === key) && Math.abs(value) <= 100,
+  );
+
+// How the saved scan was made. A scan from an earlier version has no note. Most
+// of those are the full photo or the automatic crop, in one of four turns, and
+// can be recognized. "sure" is set only for an edit that was written down.
+export async function savedEdit(photo, blob, bitmap) {
+  const stamp = readStamp(new Uint8Array(await blob.arrayBuffer()));
+  if (stamp) return { ...stamp, sure: true };
+  const found = await findEdit(photo, bitmap);
+  return found && stamp === null ? { ...found, enhance: null } : found;
+}
 
 function sample(image, size) {
   const canvas = document.createElement("canvas");
@@ -94,7 +156,7 @@ export async function findEdit({ small, corners, width, height }, scan) {
   return { corners: outline, turns, enhance };
 }
 
-const samePoints = (a, b) =>
+export const samePoints = (a, b) =>
   a.every((p, i) => p.every((v, k) => Math.abs(v - b[i][k]) < 1e-6));
 export const sameFrame = (a, b) =>
   a.turns === b.turns && samePoints(a.corners, b.corners);

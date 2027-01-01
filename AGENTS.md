@@ -38,9 +38,9 @@ Publish only through .github/workflows/release.yml. Pin actions to a commit with
 
 Every view goes through src/navigation.js. Use its open, replace and close, never location or history directly. A view that can hold unsaved work registers useLeaveGuard, asks through its own native dialog and calls proceed only after an answer. Drafts and scan sessions hold a place in the history but cannot be reopened from an address. See e2e/navigation.spec.js.
 
-src/Selection.jsx changes a selection one print at a time through the ordinary versioned saves in src/bulk.js. Before a retry, compare failures with the archive so a lost reply never adds a note twice.
+src/Selection.jsx changes a selection, or restores Trash, one print at a time through the ordinary versioned saves in src/bulk.js. Before a retry, compare failures with the archive so a lost reply never adds a note twice.
 
-Edit photo on a saved print always renders from the original. Edit steps are not stored, so src/reedit.js recognizes the full photo or the automatic crop by size and picture. When it cannot, warn before saving and clear the face records instead of leaving boxes in the wrong place. Send scan and thumb together.
+Edit photo on a saved print renders from the original. Each saved scan carries its edit in an application block of the JPEG, written and read in src/reedit.js, so the archive file and its backups keep their layout. Scans without one are recognized by size and picture. When the earlier edit is unknown, as with a scanner's corrected copy, turn the saved scan itself and ask before any other change replaces it. Clear face records instead of leaving boxes in the wrong place. Send scan and thumb together.
 
 src/photo-metadata.js stays pure and free of dependencies. Write only the certain part of a date to the date fields and keep the family's words in the description. Add details to exported fronts only. Originals and backs stay byte-identical, and the folder check compares against the exact copy that was written.
 

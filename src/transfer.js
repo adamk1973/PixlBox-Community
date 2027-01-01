@@ -1,6 +1,18 @@
 import { escapeXml } from "./photo-metadata.js";
 import { fullYearChoices, monthNames, seasonNames } from "./timeline.js";
 
+const junk = /^(?:\.DS_Store|\._.*|Thumbs\.db|desktop\.ini)$/i;
+function skipReason(name, hidden) {
+  if (hidden) return "hidden file or folder";
+  const [, ending] = name.match(/\.(hei[cf]|tiff?)$/i) || [];
+  if (ending) return ending.toUpperCase() + " file, convert it to JPEG first";
+  return "not a JPEG, PNG or WebP photo";
+}
+
+// Choose photos reviews every file as its own print.
+export const looksPaired = (files) =>
+  planImport(files).items.some((item) => item.back || item.enhanced);
+
 export function planImport(files) {
   const groups = new Map(),
     warnings = [],
@@ -8,8 +20,11 @@ export function planImport(files) {
   for (const f of files) {
     const path = f.webkitRelativePath || f.name;
     const parts = path.match(/^(.*\/)?([^/]+?)\.(jpe?g|png|webp)$/i);
-    if (!parts || path.split("/").some((segment) => segment.startsWith("."))) {
-      warnings.push(path + " · skipped file");
+    const hidden = path.split("/").some((segment) => segment.startsWith("."));
+    if (!parts || hidden) {
+      // Windows and macOS leave these in photo folders. Nobody misses them.
+      if (!junk.test(path.split("/").pop()))
+        warnings.push(path + " · " + skipReason(path, hidden));
       continue;
     }
     const [, dir = "", stem] = parts;
@@ -45,7 +60,7 @@ export function planImport(files) {
       enhanced,
       title: g.title.slice(0, 160),
       // Offered in the review. The person importing decides whether to use it.
-      taken: dateFromPath(g.dir + g.title),
+      taken: dateFromFolders(g.dir),
     });
   }
   return { items, warnings };
@@ -65,21 +80,13 @@ const yearMonth = new RegExp(`\\b${year}-(?:0[1-9]|1[0-2])\\b(?!-)`);
 const yearRange = new RegExp(`\\b${year} ?[-–] ?(?:${year}|\\d\\d)\\b`);
 const decadeName = new RegExp(`\\b${year}['’]?s\\b`);
 
-function dateInName(name, isFile) {
+function dateInName(name) {
   let text = name.replace(/[_\s]+/g, " ").trim();
   // These name the day of scanning or a counter, not the day of the photo.
   if (
     /\b(?:(?:re)?scan(?:s|ned|ning|ner)?|digiti[sz]ed|import(?:s|ed)?|upload(?:s|ed)?|backups?|exports?)\b/i.test(
       text,
     )
-  )
-    return "";
-  if (
-    isFile &&
-    (!/[a-z]{2}/i.test(text) ||
-      /^(?:img|dsc[nf]?|cimg|pxl|p|pict?|pic|photo|image|picture|print|file|doc|box|epson|fastfoto)[ -]*\d/i.test(
-        text,
-      ))
   )
     return "";
   const choices = fullYearChoices(text);
@@ -99,12 +106,12 @@ function dateInName(name, isFile) {
   return after ? after[2] + " " + after[1] : [...years][0];
 }
 
-// A file name is more specific than its folder, and a folder than its parent.
-export function dateFromPath(path) {
+// A folder is more specific than its parent. Numbers in file names are too often
+// counters, and the option only promises folder years.
+export function dateFromFolders(path) {
   const names = path.split("/");
-  const file = names.pop();
-  let found = dateInName(file, true);
-  while (!found && names.length) found = dateInName(names.pop(), false);
+  let found = "";
+  while (!found && names.length) found = dateInName(names.pop());
   return found.slice(0, 60);
 }
 

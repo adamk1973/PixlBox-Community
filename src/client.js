@@ -14,12 +14,24 @@ export function saveFile(file, name) {
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 60000);
 }
+// Browsers only say "Failed to fetch" when the server is not there.
+function notRunning(error) {
+  if (error.name === "AbortError") throw error;
+  throw Object.assign(
+    new Error(
+      "PixlBox isn’t running. Start it again, then retry. Keep this page open.",
+    ),
+    { offline: true },
+  );
+}
+export const request = (url, options) => fetch(url, options).catch(notRunning);
+export const readReply = (response) => response.json().catch(notRunning);
 export async function api(path, body) {
-  const response = await fetch(
+  const response = await request(
     "/api/" + path,
     body ? { method: "POST", headers: { "X-PixlBox": "1" }, body } : undefined,
   );
-  const data = await response.json();
+  const data = await readReply(response);
   if (!response.ok)
     throw Object.assign(
       new Error(data.error || "Could not reach the archive."),

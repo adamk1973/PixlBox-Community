@@ -99,6 +99,17 @@ test("timeline groups active prints by decade in chronological order and leaves 
   assert.deepEqual(prints, original);
 });
 
+test("one person spelled with and without accents is one choice", () => {
+  const album = ["Jose", "José", "Jose\u0301", "Ann"].map((name) => ({
+    title: name,
+    taken: "",
+    peopleJson: JSON.stringify([name]),
+  }));
+  const { people } = buildTimeline(album);
+  assert.deepEqual(people, ["Ann", "José"]);
+  assert.equal(buildTimeline(album, { person: "José" }).count, 3);
+});
+
 test("timeline combines exact named faces with years and decades, including empty matches", () => {
   const filtered = buildTimeline(prints, {
     decade: "1950s",

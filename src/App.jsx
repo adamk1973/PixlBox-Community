@@ -7,7 +7,7 @@ import React, {
 } from "react";
 import { HardDrive, Trash2 } from "lucide-react";
 import { useAsyncAction } from "./useAsyncAction.js";
-import { preparePrint, api } from "./client.js";
+import { preparePrint, api, request } from "./client.js";
 import { close, open, replace, useRoute } from "./navigation.js";
 import { findPrints } from "./search.js";
 import { buildTimeline } from "./timeline.js";
@@ -221,6 +221,7 @@ export function App() {
             key={draft && view === "add" ? draft.id : print.id}
             print={view === "add" ? draft : print}
             pager={view === "print" && pager}
+            parent={view === "print" && route.from ? "Timeline" : "Archive"}
             editCopy={(copy) => {
               setDraft(copy);
               replace("add");
@@ -286,7 +287,7 @@ export function App() {
             message={message}
             setMessage={setMessage}
             reload={load}
-            restored={(p) => merge([p])}
+            merge={merge}
             emptied={() =>
               setCatalog((c) => ({
                 ...c,
@@ -326,7 +327,7 @@ export function App() {
               add(
                 async () =>
                   new File(
-                    [await (await fetch("/place.jpg")).blob()],
+                    [await (await request("/place.jpg")).blob()],
                     "place.jpg",
                     { type: "image/jpeg" },
                   ),

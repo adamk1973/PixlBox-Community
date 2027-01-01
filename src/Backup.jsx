@@ -1,15 +1,16 @@
 import React, { useEffect, useRef, useState } from "react";
 import { DatabaseBackup, Download, FolderOpen, X } from "lucide-react";
+import { readReply, request } from "./client.js";
 import { useAsyncAction } from "./useAsyncAction.js";
 import "./backup.css";
 
 async function post(path = "", body, action) {
-  const response = await fetch("/api/backup" + path, {
+  const response = await request("/api/backup" + path, {
     method: "POST",
     headers: { "X-PixlBox": "1", ...(action && { "X-Backup-Action": action }) },
     body,
   });
-  const data = await response.json();
+  const data = await readReply(response);
   if (!response.ok) throw new Error(data.error || "Please try again.");
   return data;
 }
