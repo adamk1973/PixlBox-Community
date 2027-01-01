@@ -126,15 +126,33 @@ test("only a paired phone can deliver an authenticated pair, once, while the des
     Buffer.from(await (await pc("receive/" + pending, owner)).arrayBuffer()),
     payload,
   );
-  assert.equal(
-    (await post("send", { "x-transfer": "f".repeat(24) }, sealed)).status,
-    409,
+  // A second print joins the line instead of waiting for the first review.
+  const second = randomBytes(12);
+  const next = chacha20poly1305(Buffer.from(key, "hex"), second).encrypt(
+    payload,
   );
+  const queued = { "x-transfer": second.toString("hex") };
+  assert.equal((await post("send", queued, sealed)).status, 400);
+  assert.deepEqual(await (await post("send", queued, next)).json(), {
+    state: "waiting",
+    waiting: 2,
+    saved: 0,
+  });
+  assert.equal((await (await pc("state", owner)).json()).pending, pending);
   assert.equal((await pc("skip/" + pending, owner)).status, 200);
   assert.equal(
     (await (await post("send", {}, sealed)).json()).state,
     "skipped",
   );
+  const line = await (await pc("state", owner)).json();
+  assert.equal(line.pending, second.toString("hex"));
+  assert.equal(line.waiting, 1);
+  const { states } = await (
+    await post("status", {}, [id.toString("hex"), line.pending].join(","))
+  ).json();
+  assert.deepEqual(Object.values(states), ["skipped", "waiting"]);
+  assert.equal((await pc("skip/" + line.pending, owner)).status, 200);
+  assert.equal((await pc("skip/" + line.pending, owner)).status, 404);
   assert.equal((await (await pc("state", owner)).json()).pending, undefined);
   tick(121000);
   assert.equal((await pc("state", owner)).status, 410);
@@ -150,4 +168,67 @@ test("an unused pairing code expires even when the PC keeps checking", async (t)
   }
   tick(60000);
   assert.equal((await pc("state", owner)).status, 410);
+});
+
+async function paired(pc) {
+  const { owner, url } = await (await pc("start", "127.0.0.1")).json();
+  const { origin, hash } = new URL(url);
+  const [token, key] = hash.slice(1).split(".");
+  const device = randomBytes(16).toString("hex");
+  const post = (path, id = "", body) =>
+    fetch(origin + "/" + path, {
+      method: "POST",
+      headers: {
+        origin,
+        "x-pair": token,
+        "x-device": device,
+        "x-transfer": id,
+      },
+      body,
+    });
+  const send = (id = randomBytes(12)) =>
+    post(
+      "send",
+      id.toString("hex"),
+      chacha20poly1305(Buffer.from(key, "hex"), id).encrypt(
+        Buffer.from([0, 0, 0, 3, 255, 216, 255]),
+      ),
+    );
+  assert.equal((await post("join")).status, 200);
+  return { owner, send, post };
+}
+
+test("the stack is bounded and each review makes room for one more", async (t) => {
+  const { pc } = await harness(t);
+  const { owner, send } = await paired(pc);
+  for (let n = 0; n < 25; n++) assert.equal((await send()).status, 200);
+  const extra = randomBytes(12);
+  const full = await send(extra);
+  assert.equal(full.status, 409);
+  assert.match((await full.json()).error, /25 prints waiting/);
+  const { pending } = await (await pc("state", owner)).json();
+  assert.equal((await pc("skip/" + pending, owner)).status, 200);
+  assert.equal((await send(extra)).status, 200);
+});
+
+test("sending and reviewing keep a session open, and an hour of quiet ends it", async (t) => {
+  const { pc, tick } = await harness(t);
+  const { owner, send } = await paired(pc);
+  const wait = async (minutes) => {
+    let status;
+    for (let n = 0; n < minutes; n++) {
+      tick(60000);
+      status = (await pc("state", owner)).status;
+    }
+    return status;
+  };
+  for (let n = 0; n < 2; n++) {
+    assert.equal(await wait(45), 200);
+    assert.equal((await send()).status, 200);
+  }
+  assert.equal(await wait(45), 200);
+  const { pending } = await (await pc("state", owner)).json();
+  assert.equal((await pc("skip/" + pending, owner)).status, 200);
+  assert.equal(await wait(59), 200);
+  assert.equal(await wait(1), 410);
 });

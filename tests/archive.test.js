@@ -117,7 +117,7 @@ test("Trash persists across restarts and can only empty the exact reviewed set",
   const current = await list(read);
   assert.equal(current.length, 3);
   const result = await empty(reviewed(current));
-  assert.deepEqual(await result.json(), { deleted: 2, compacted: true });
+  assert.deepEqual(await result.json(), { deleted: 2 });
   const reopened = await restart();
   assert.deepEqual(
     (await list(reopened)).map((p) => p.id),
@@ -196,4 +196,28 @@ test("a stopped archive can be restored from just the database in a new folder",
     const photo = await read("prints/" + data.get("id") + "/" + side);
     assert.deepEqual(Buffer.from(await photo.arrayBuffer()), expected);
   }
+});
+
+test("a wrong back can be replaced, but only from the version on screen", async (t) => {
+  const { request } = await fixture(t);
+  const data = form();
+  const id = data.get("id");
+  const right = await readFile("public/cover.jpg");
+  data.set("back", image);
+  assert.equal((await request("prints", data)).status, 200);
+  for (const k of ["original", "scan", "thumb"]) data.delete(k);
+  data.set("back", new Blob([right]));
+  data.set("version", "9");
+  assert.equal((await request("prints", data)).status, 409);
+  const read = async (side) =>
+    Buffer.from(
+      await (await request("prints/" + id + "/" + side)).arrayBuffer(),
+    );
+  assert.deepEqual(await read("back"), bytes);
+  data.set("version", "1");
+  const saved = await (await request("prints", data)).json();
+  assert.equal(saved.version, 2);
+  assert.equal(saved.hasBack, 1);
+  assert.deepEqual(await read("back"), right);
+  assert.deepEqual(await read("original"), bytes);
 });

@@ -9,6 +9,9 @@ import { isIPv4 } from "node:net";
 
 const MAX_SIDE = 32 * 1024 * 1024;
 const minute = 60_000;
+// Prints wait in memory for review on the PC, so keep the stack bounded.
+const MAX_WAITING = 25;
+const MAX_WAITING_BYTES = 400 * 1024 * 1024;
 const privateIP = (ip) =>
   isIPv4(ip) && /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(ip);
 // Windows can call a host-only VirtualBox adapter "Ethernet 4". Read the
@@ -82,7 +85,7 @@ export function phoneService({
     if (!session || session !== live) return;
     live = null;
     clearInterval(session.timer);
-    session.pending = null;
+    session.queue.length = 0;
     session.key.fill(0);
     session.server.close();
     session.server.closeAllConnections();
@@ -94,11 +97,16 @@ export function phoneService({
     )
       close();
   }
+  // Sending, saving and removing prints all keep a paired session open.
+  const extend = (session) => {
+    session.expires = now() + 60 * minute;
+  };
   function finish(id, result) {
-    if (id && live?.pending?.id === id) {
-      live.results.set(id, result);
-      live.pending = null;
-    }
+    const index = live?.queue.findIndex((print) => print.id === id) ?? -1;
+    if (index < 0) return;
+    live.results.set(id, result);
+    live.queue.splice(index, 1);
+    extend(live);
   }
   async function receive(s, req, res) {
     const reply = (status, value) => {
@@ -163,21 +171,37 @@ export function phoneService({
         });
       if (path === "/join" && !s.device) {
         s.device = client;
-        s.expires = now() + 60 * minute;
+        extend(s);
       }
       if (!s.device) return reply(403, { error: "Scan the QR code first." });
       const id = req.headers["x-transfer"];
-      if (path === "/join" || path === "/status")
-        return reply(200, {
-          state: s.results.get(id) || (s.pending ? "waiting" : "ready"),
-          pending: s.pending?.id,
-        });
+      const progress = () => ({
+        state: s.results.get(id) || "ready",
+        waiting: s.queue.length,
+        saved: [...s.results.values()].filter((x) => x === "saved").length,
+      });
+      if (path === "/join" || path === "/status") {
+        // The phone asks about the prints it still holds.
+        const ids = (await body(req, 4096)).toString().split(",");
+        const states = {};
+        for (const key of ids)
+          if (s.results.has(key)) states[key] = s.results.get(key);
+        return reply(200, { ...progress(), states });
+      }
       if (path !== "/send" || !/^[a-f0-9]{24}$/.test(id))
         return reply(404, { error: "Not found." });
-      if (s.results.has(id)) return reply(200, { state: s.results.get(id) });
-      if (s.pending || s.uploading)
+      if (s.results.has(id)) return reply(200, progress());
+      if (s.uploading)
         return reply(409, {
-          error: "Review the previous print on your computer first.",
+          error: "Your last print is still arriving. Try again in a moment.",
+        });
+      if (
+        s.queue.length >= MAX_WAITING ||
+        s.queue.reduce((sum, print) => sum + print.bytes.length, 0) >=
+          MAX_WAITING_BYTES
+      )
+        return reply(409, {
+          error: `Your PC has ${s.queue.length} prints waiting. Review a few there, then send this one.`,
         });
       if (s.results.size >= 500)
         return reply(409, { error: "Start another session after 500 prints." });
@@ -207,9 +231,10 @@ export function phoneService({
         );
         const frontType = imageType(front),
           backType = back.length ? imageType(back) : "";
-        s.pending = { id, bytes, frontType, backType };
+        s.queue.push({ id, bytes, frontType, backType });
         s.results.set(id, "waiting");
-        return reply(200, { state: "waiting" });
+        extend(s);
+        return reply(200, progress());
       } finally {
         s.uploading = false;
       }
@@ -250,6 +275,7 @@ export function phoneService({
         token: randomBytes(24).toString("hex"),
         key: randomBytes(32),
         results: new Map(),
+        queue: [],
         lastDesktop: now(),
         expires: now() + 10 * minute,
       };
@@ -290,18 +316,20 @@ export function phoneService({
       close();
       return json({ closed: true });
     }
-    const pending = live.pending;
-    if (pending && op === "skip/" + pending.id) {
-      finish(pending.id, "skipped");
-      return json({ skipped: true });
-    }
+    const target = op.match(/^(skip|receive)\/([a-f0-9]{24})$/);
     if (op === "state")
       return json({
         paired: !!live.device,
-        pending: pending?.id,
+        pending: live.queue[0]?.id,
+        waiting: live.queue.length,
         expires: live.expires,
       });
-    check(pending && op === "receive/" + pending.id, "No print waiting.", 404);
+    const pending = live.queue.find((print) => print.id === target?.[2]);
+    check(pending, "No print waiting.", 404);
+    if (target[1] === "skip") {
+      finish(pending.id, "skipped");
+      return json({ skipped: true });
+    }
     res.setHeader("Content-Type", "application/octet-stream");
     res.setHeader("X-Front-Type", pending.frontType);
     res.setHeader("X-Back-Type", pending.backType);

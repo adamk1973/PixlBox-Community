@@ -56,6 +56,8 @@ export function ScanSession({ initial, close, saved, Editor, catalog }) {
   const { busy, run, error, setError } = useAsyncAction();
   const phone = mode === "phone";
   const pending = status?.pending;
+  const waiting = status?.waiting || 0;
+  const leaving = useRef();
   const selected = net?.networks.find((n) => n.address === address);
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -90,7 +92,7 @@ export function ScanSession({ initial, close, saved, Editor, catalog }) {
       } catch (e) {
         if (active) setIssue(e.message);
       }
-      if (active) timer = setTimeout(poll, draft ? 12000 : 1200);
+      if (active) timer = setTimeout(poll, draft ? 4000 : 1200);
     }
     poll();
     return () => {
@@ -114,6 +116,38 @@ export function ScanSession({ initial, close, saved, Editor, catalog }) {
       stop();
     };
   }, [link]);
+  // Sleep would close the receiver while someone is away scanning a stack.
+  useEffect(() => {
+    if (!link || !navigator.wakeLock) return;
+    let lock,
+      active = true;
+    async function stayAwake() {
+      if (document.hidden) return;
+      try {
+        const next = await navigator.wakeLock.request("screen");
+        if (active) lock = next;
+        else void next.release();
+      } catch {
+        /* Low battery or a browser setting can refuse this. */
+      }
+    }
+    stayAwake();
+    document.addEventListener("visibilitychange", stayAwake);
+    return () => {
+      active = false;
+      document.removeEventListener("visibilitychange", stayAwake);
+      void lock?.release();
+    };
+  }, [link]);
+  useEffect(() => {
+    if (!link || !waiting) return;
+    const warn = (event) => {
+      event.preventDefault();
+      event.returnValue = true;
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [link, waiting > 0]);
   useEffect(() => {
     if (draft || failed || busy || (!pending && !queue.length)) return;
     run(async () => {
@@ -137,7 +171,13 @@ export function ScanSession({ initial, close, saved, Editor, catalog }) {
     setFailed(false);
     setError("");
     setStatus((current) =>
-      current?.paired ? { ...current, pending: undefined } : null,
+      current?.paired
+        ? {
+            ...current,
+            pending: undefined,
+            waiting: Math.max(0, (current.waiting || 0) - 1),
+          }
+        : null,
     );
     if (!phone) setQueue((list) => list.slice(1));
     window.scrollTo(0, 0);
@@ -162,9 +202,38 @@ export function ScanSession({ initial, close, saved, Editor, catalog }) {
     }
     advance();
   }
+  const unsaved = phone ? Math.max(waiting, draft ? 1 : 0) : 0;
+  function finish() {
+    if (unsaved) leaving.current.showModal();
+    else close(count);
+  }
+  const finishDialog = (
+    <dialog className="discard" ref={leaving} aria-labelledby="finish-title">
+      <h2 id="finish-title">Finish with prints left to review?</h2>
+      <p>
+        {unsaved === 1
+          ? "1 print from your phone has not been saved."
+          : unsaved + " prints from your phone have not been saved."}{" "}
+        Finishing removes {unsaved === 1 ? "it" : "them"} from this PC.
+      </p>
+      <div className="controls">
+        <button
+          className="primary"
+          type="button"
+          onClick={() => leaving.current.close()}
+        >
+          Keep reviewing
+        </button>
+        <button type="button" onClick={() => close(count)}>
+          Finish anyway
+        </button>
+      </div>
+    </dialog>
+  );
   if (draft)
     return (
       <>
+        {phone && finishDialog}
         {issue && <p role="alert">{issue} You can still save this print.</p>}
         <Editor
           key={draft.id}
@@ -172,7 +241,14 @@ export function ScanSession({ initial, close, saved, Editor, catalog }) {
           ai={catalog.ai}
           ollama={catalog.ollama}
           close={skip}
-          session={{ count, remaining: queue.length, sharedDate, phone }}
+          session={{
+            count,
+            remaining: queue.length,
+            waiting: Math.max(0, waiting - 1),
+            sharedDate,
+            phone,
+            finish,
+          }}
           saved={(p, finish, carry) => {
             saved(p);
             setCount((n) => n + 1);
@@ -185,8 +261,9 @@ export function ScanSession({ initial, close, saved, Editor, catalog }) {
     );
   return (
     <section className="scan-room">
+      {finishDialog}
       <div className="session-nav">
-        <button className="plain" disabled={busy} onClick={() => close(count)}>
+        <button className="plain" disabled={busy} onClick={finish}>
           <ArrowLeft />
           {count || link ? "Finish session" : "Archive"}
         </button>
@@ -322,11 +399,11 @@ export function ScanSession({ initial, close, saved, Editor, catalog }) {
               <>
                 <h2>{pending ? "Opening print…" : "Phone connected"}</h2>
                 <p role="status">
-                  Photograph the front and optionally the back. Tap Send to PC
-                  on your phone, then review each print here.
+                  Photograph a print, tap Send to PC and carry on with the next
+                  one. They line up here for you to review in order.
                 </p>
                 <small>
-                  Keep both pages open. The session ends at{" "}
+                  Keep both pages open. Without new activity the session ends at{" "}
                   {new Date(status.expires).toLocaleTimeString([], {
                     hour: "numeric",
                     minute: "2-digit",

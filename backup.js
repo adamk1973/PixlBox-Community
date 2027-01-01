@@ -3,6 +3,7 @@ import { createReadStream, constants } from "node:fs";
 import { copyFile, mkdir, mkdtemp, rename, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
+import { snapshotPrefix } from "./storage.js";
 
 async function digest(file) {
   const h = createHash("sha256");
@@ -12,7 +13,7 @@ async function digest(file) {
 
 export async function snapshot(source, destination) {
   if (!destination) throw new Error("Choose a private backup directory.");
-  const temp = await mkdtemp(join(source, ".snapshot-"));
+  const temp = await mkdtemp(join(source, snapshotPrefix));
   try {
     const file = join(temp, "pixlbox.sqlite");
     const db = new DatabaseSync(join(source, "pixlbox.sqlite"), {

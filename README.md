@@ -12,7 +12,7 @@ Keep the handwriting on the back of an old photograph with the picture on the fr
 
 ![Print archive showing the Import button and a stack of historical photos](preview.png)
 
-**New in the source build** — Scan with a phone on trusted home Wi-Fi, review a batch one print at a time, compare original and restored colors, browse a family timeline and download or restore an archive backup. The linked alpha.1 downloads predate these features. Use the [current source](#run-from-source) to try them.
+**New in the source build** — Scan a stack of prints with a phone on trusted home Wi-Fi, review a batch one print at a time, compare original and restored colors, browse a family timeline and download or restore an archive backup. The linked alpha.1 downloads predate these features. Use the [current source](#run-from-source) to try them.
 
 ## Choose an installation
 
@@ -82,13 +82,13 @@ Enter `http://127.0.0.1:4377` in your browser. Press Ctrl+C to stop. The default
 3. Add the back now or reopen the saved print and attach it later. Review the images and enter a title, date and notes.
 4. Save. Reopen the print to download its unmodified originals or the edited front as a JPEG. Search matches title, date and notes.
 
-Choose JPEG, PNG or WebP files up to 32 MiB and 64 megapixels each. A saved original or back cannot be replaced in this preview. Keep separate originals.
+Choose JPEG, PNG or WebP files up to 32 MiB and 64 megapixels each. A saved original cannot be replaced. If you attached the wrong back, open the print, choose **Replace back** and save. Keep separate originals.
 
 ## Review and empty Trash
 
 In **Print details**, choose **Delete → Move to Trash**. Both sides stay together in your local archive, even after restarting PixlBox. Open **Trash** and select a print to preview it. **Close** leaves it there. **Restore** returns it to the archive.
 
-Prints stay in Trash until you act. To remove all of them, clear any search, select **Empty Trash**, check the count and confirm **Delete forever**. This permanently removes the originals, scans, backs, notes and face data for those prints. PixlBox tries to shrink its database afterward. Allow time and temporary disk space for large archives. Separate files, exports and backups are unaffected.
+Prints stay in Trash until you act. To remove all of them, clear any search, select **Empty Trash**, check the count and confirm **Delete forever**. This permanently removes the originals, scans, backs, notes and face data for those prints. PixlBox overwrites the deleted photos and returns the space to your disk in the background. You can keep working. Separate files, exports and backups are unaffected.
 
 ## Scan with a phone
 
@@ -97,14 +97,14 @@ Use the Windows or local Node source build on a trusted private home network. Th
 1. Use your home Wi-Fi on your phone. The PC can use Wi-Fi or a cable to the same router. Choose **Scan with phone → Show QR code** on the PC. PixlBox suggests a connection automatically. If you have several connections, **Change network** lets you choose another one.
 2. Scan the code with the phone’s camera and open the link. Keep the code private. It expires after ten minutes and pairs one phone tab.
 3. Lay the print on a contrasting surface in even light and leave a little space around all four sides. Tap **Take photo**, then **Send to PC**. A front is enough. For handwriting on the reverse, tap **Add back** before sending. **Choose from photos** lets you use an existing photo instead. Keep both pages open.
-4. On **Review print**, choose **Enhance** beside **Save & next** to adjust the front. Check the title and date. Choose **Save & next** and wait for the phone to confirm the save before starting another print.
-5. Select **Finish session** on the computer. The upload receiver stops. A paired session lasts up to an hour and expires if the desktop page stops checking in for two minutes.
+4. On **Review print**, choose **Enhance** beside **Save & next** to adjust the front. Check the title and date. Choose **Save & next**. You do not need to wait between prints. Keep photographing and sending, and up to 25 prints line up on the PC in order. The phone shows how many are waiting and how many are saved.
+5. Select **Finish session** on the computer. The upload receiver stops, and PixlBox asks first if prints are still waiting. A paired session stays open while you send or review prints and ends after an hour without either. It also expires if the desktop page stops checking in for two minutes, so keep the PC awake.
 
 For phone scans, the PC applies light enhancement to the front and straightens a detected print when the outline is large enough and clear of the frame edges. Review the result before saving. If the full photo appears, use **Adjust crop** to mark the four corners. **Rotate** turns the print a quarter turn. In **Enhance**, choose **Natural** to turn off light enhancement. Original files are preserved. Existing PC files start at full size with natural colors.
 
 To discard a bad shot before sending, tap **Delete** on the phone. After sending, use **Delete** at the top left of **Review print** on the computer. Confirm **Delete scan** to clear both sides and continue scanning. This leaves your camera roll alone. For a saved print, **Delete → Move to Trash** lets you restore it later.
 
-If the connection drops, leave the photo open, check Wi-Fi and keep the same PC scan session open. Tap **Send to PC** again. PixlBox checks the previous transfer before retrying. Only a successful save on the PC counts as a saved print.
+If the connection drops, leave the photo open, check Wi-Fi and keep the same PC scan session open. Tap **Send to PC** again. PixlBox checks the previous transfer before retrying. Only a successful save on the PC counts as a saved print. Waiting prints are held in memory, so keep the phone page open until all of them are saved. If the PC goes away first, the phone page offers the photos it still holds for download.
 
 To try again after saving, open a print and choose **Edit a copy** on its front. Start with a saved print that has no pending edits. The new draft uses the original front, date, notes and back. **Save copy** adds another print to the archive. Face labels stay with the first print because cropping changes their positions.
 
@@ -128,7 +128,7 @@ Choose **Timeline** in a populated archive. Filter by decade, year or a person w
 
 Choose **Import**, then select a folder on your computer, mapped drive or mounted NAS. Desktop Edge or Chrome supports whole folders. You can also select multiple files. This copies images into local storage. Allow room for originals, scans and thumbnails. Keep the live database on a local disk.
 
-- Keep pairs in the same folder. Use `pic_front.jpg` with `pic_back.jpg`, `pic_a.jpg` with `pic_b.jpg`, or `pic.jpg` with `pic_b.jpg`. Suffixes are case insensitive. Check filenames before importing. Ambiguous groups and lone backs are skipped.
+- Keep pairs in the same folder. Use `pic_front.jpg` with `pic_back.jpg`, `pic_a.jpg` with `pic_b.jpg`, or `pic.jpg` with `pic_b.jpg`. Epson FastFoto folders work as they are. `pic.jpg` is kept as the original, its color-corrected `pic_a.jpg` becomes the edited scan and `pic_b.jpg` is the back. Suffixes are case insensitive. Check filenames before importing. Ambiguous groups and lone backs are skipped.
 - The preview lists up to 100 matching rows. The total covers the entire selection. All accepted rows are included when you click **Import prints**. Split very large collections into smaller batches.
 - Prints save one at a time with natural color and full framing. Pause after the current print or retry failed files. Reselecting a folder skips identical fronts previously saved by batch import. A conflicting back needs review. Single-print saves are separate.
 - A NAS is a file source and backup destination. There is no live index, shared database or remote login.
@@ -174,6 +174,8 @@ For OpenAI transcription only, set `PIXLBOX_OPENAI_API_KEY` in the server enviro
 With a back attached, **Send preview to OpenAI** submits a JPEG preview of that side, up to 1200 pixels on its longest edge, to the OpenAI Responses API using gpt-5.4-mini and store set to false. The image can contain sensitive family details. Provider terms and API charges apply. Read the suggestion, append it to notes if useful and correct mistakes before saving. Remove the key and restart to turn this off. Tests use a mock provider.
 
 ## Storage and backups
+
+Archives made by alpha.1 or an earlier source build are updated once, the first time a newer PixlBox opens them. Large archives show their progress. PixlBox copies every print into a new file, checks the copy and keeps your earlier file unchanged under `Restore points` in the data folder. This needs free space equal to the archive. Close older copies of PixlBox first, because they cannot open the updated file. After checking your photos and making a backup, you can delete the earlier file.
 
 From the archive choose **Backups → Download backup** for one checked SQLite copy with original files, backs, edited scans, notes, face data and Trash. Confirm the download completed and store the unencrypted file on a separate private drive. Allow space for temporary copies.
 

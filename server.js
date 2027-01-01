@@ -1,10 +1,10 @@
 import { createBackupService } from "./backup-service.js";
 import { phoneService } from "./phone-service.js";
 import { createServer } from "node:http";
-import { DatabaseSync } from "node:sqlite";
+import { clearSnapshots, openStorage, printWriter } from "./storage.js";
 import { mkdirSync } from "node:fs";
 import { readFile } from "node:fs/promises";
-import { join, extname } from "node:path";
+import { extname } from "node:path";
 
 import { createHash } from "node:crypto";
 const mb = 1024 * 1024;
@@ -193,35 +193,84 @@ export function archive({
   phoneNetworks,
 }) {
   mkdirSync(directory, { recursive: true, mode: 0o700 });
-  const db = new DatabaseSync(join(directory, "pixlbox.sqlite"));
-  db.exec(
-    "CREATE TABLE IF NOT EXISTS prints (id TEXT PRIMARY KEY, title TEXT NOT NULL, taken TEXT NOT NULL, notes TEXT NOT NULL, original BLOB NOT NULL, scan BLOB NOT NULL, thumb BLOB NOT NULL, back BLOB, version INTEGER NOT NULL DEFAULT 1) STRICT",
-  );
-  const columns = db
-    .prepare("pragma table_info(prints)")
-    .all()
-    .map((c) => c.name);
-  for (const [name, definition] of Object.entries({
-    removed: "INTEGER NOT NULL DEFAULT 0",
-    faces: "TEXT NOT NULL DEFAULT '[]'",
-    importHash: "TEXT",
-  })) {
-    if (!columns.includes(name))
-      db.exec("ALTER TABLE prints ADD COLUMN " + name + " " + definition);
-  }
-  db.exec(
-    "CREATE UNIQUE INDEX IF NOT EXISTS bulk_original ON prints(importHash)",
-  );
   const fields =
-    "id,title,taken,notes,version,removed,back IS NOT NULL AS hasBack, (SELECT group_concat(json_extract(value,'$.person'), ', ') FROM json_each(prints.faces)) as people, (SELECT json_group_array(json_extract(value,'$.person')) FROM json_each(prints.faces)) as peopleJson";
-  const lookup = db.prepare("SELECT " + fields + " FROM prints WHERE id=?");
+    "id,title,taken,notes,version,removed,EXISTS(SELECT 1 FROM photos WHERE print=prints.id AND kind='back') AS hasBack, (SELECT group_concat(json_extract(value,'$.person'), ', ') FROM json_each(prints.faces)) as people, (SELECT json_group_array(json_extract(value,'$.person')) FROM json_each(prints.faces)) as peopleJson";
   check(
     !model ||
       (/^[a-zA-Z0-9_.:/-]{1,140}$/.test(model) && !/cloud/i.test(model)),
     "Choose an installed local Ollama model.",
   );
 
-  const backups = createBackupService({ db, directory, imageType, namedFaces });
+  clearSnapshots(directory);
+  let db, lookup, add, backups, upgrade, recovery, failure, compacting;
+  let closed = false;
+  function opened(storage) {
+    db = storage.db;
+    recovery = storage.recovery;
+    upgrade = null;
+    lookup = db.prepare("SELECT " + fields + " FROM prints WHERE id=?");
+    add = printWriter(db, "ON CONFLICT(id) DO NOTHING");
+    backups = createBackupService({
+      db,
+      directory,
+      imageType,
+      namedFaces,
+      changed: compact,
+    });
+    compact();
+  }
+  // Large archives finish updating after the server starts listening, so the
+  // browser can show progress and the Windows launcher does not time out.
+  function copyPrints(budget) {
+    if (closed || !upgrade) return;
+    const until = Date.now() + budget;
+    try {
+      do {
+        const storage = upgrade.step();
+        if (storage) return opened(storage);
+      } while (Date.now() < until);
+      setImmediate(copyPrints, 60);
+    } catch (error) {
+      upgrade = null;
+      failure = error;
+    }
+  }
+  // Return free pages to the disk a little at a time between requests.
+  function compact(wait = 20) {
+    if (compacting || closed) return;
+    compacting = setTimeout(() => {
+      compacting = null;
+      if (backups.busy) return compact(2000);
+      try {
+        db.exec("PRAGMA incremental_vacuum(1000)");
+        if (db.prepare("PRAGMA freelist_count").get().freelist_count) compact();
+      } catch {
+        /* SQLite can reuse the space. The next start tries again. */
+      }
+    }, wait).unref();
+  }
+  function transaction(work) {
+    db.exec("BEGIN IMMEDIATE");
+    try {
+      const result = work();
+      db.exec("COMMIT");
+      return result;
+    } catch (error) {
+      if (db.isTransaction) db.exec("ROLLBACK");
+      throw error;
+    }
+  }
+  try {
+    const storage = openStorage(directory);
+    if (storage.db) opened(storage);
+    else {
+      upgrade = storage.upgrade;
+      copyPrints(2000);
+    }
+  } catch (error) {
+    if (!error.status) throw error;
+    failure = error;
+  }
   const phones = phoneService({
     container,
     body,
@@ -259,7 +308,17 @@ export function archive({
           "Save from PixlBox.",
           403,
         );
-      const epoch = backups.epoch;
+      if (!db && path.startsWith("/api/")) {
+        if (failure) throw failure;
+        return json(
+          {
+            error: "PixlBox is updating your archive. Try again shortly.",
+            upgrading: { done: upgrade.done, total: upgrade.total },
+          },
+          503,
+        );
+      }
+      const epoch = backups?.epoch;
       if (path === "/api/backup" || path.startsWith("/api/backup/"))
         return await backups.handle({ req, res, path, json });
       if (path.startsWith("/api/phone/"))
@@ -283,8 +342,7 @@ export function archive({
         check(versions.size === reviewed.length);
         backups.checkEpoch(epoch);
         // Never delete a print added to Trash after the confirmation opened.
-        db.exec("BEGIN IMMEDIATE");
-        try {
+        transaction(() => {
           const removed = db
             .prepare("SELECT id,version FROM prints WHERE removed=1")
             .all();
@@ -294,20 +352,12 @@ export function archive({
             "Trash changed. Review it again before deleting anything.",
             409,
           );
-          db.exec("DELETE FROM prints WHERE removed=1; COMMIT");
-        } catch (e) {
-          if (db.isTransaction) db.exec("ROLLBACK");
-          throw e;
-        }
-        // The deletion has committed. If space is tight SQLite can still
-        // reuse the free pages even when it cannot shrink the file now.
-        let compacted = true;
-        try {
-          db.exec("VACUUM");
-        } catch {
-          compacted = false;
-        }
-        return json({ deleted: versions.size, compacted });
+          db.exec(
+            "DELETE FROM photos WHERE print IN (SELECT id FROM prints WHERE removed=1); DELETE FROM prints WHERE removed=1",
+          );
+        });
+        compact();
+        return json({ deleted: versions.size });
       }
       if (path === "/api/people" && read) {
         return json(
@@ -362,6 +412,7 @@ export function archive({
           return json({
             ai: Boolean(key),
             ...(model ? { ollama: model } : {}),
+            ...(recovery ? { recovery } : {}),
             prints: db
               .prepare("SELECT " + fields + " FROM prints ORDER BY rowid DESC")
               .all(),
@@ -392,20 +443,20 @@ export function archive({
         backups.checkEpoch(epoch);
         let change;
         if (form.has("version")) {
-          change = db
-            .prepare(
-              "UPDATE prints SET title=?,taken=?,notes=?,faces=coalesce(?,faces),back=coalesce(back,?),version=version+1 WHERE removed=0 AND id=? AND version=? AND (back IS NULL OR ?=0)",
-            )
-            .run(
-              title,
-              taken,
-              notes,
-              namedFaces(form.get("faces")),
-              back,
-              id,
-              Number(form.get("version")),
-              Number(!!back),
-            );
+          const faces = namedFaces(form.get("faces"));
+          change = transaction(() => {
+            const result = db
+              .prepare(
+                "UPDATE prints SET title=?,taken=?,notes=?,faces=coalesce(?,faces),version=version+1 WHERE removed=0 AND id=? AND version=?",
+              )
+              .run(title, taken, notes, faces, id, Number(form.get("version")));
+            // A matching version means the saved back was the one on screen.
+            if (back && result.changes)
+              db.prepare(
+                "INSERT INTO photos(print,kind,bytes) VALUES(?,'back',?) ON CONFLICT(print,kind) DO UPDATE SET bytes=excluded.bytes",
+              ).run(id, back);
+            return result.changes;
+          });
         } else {
           const original = await photo(form.get("original"));
           const scan = await photo(form.get("scan"), true);
@@ -417,7 +468,9 @@ export function archive({
               : null;
           if (hash) {
             const existing = db
-              .prepare("SELECT id,back,removed FROM prints WHERE importHash=?")
+              .prepare(
+                "SELECT id,removed,(SELECT bytes FROM photos WHERE print=prints.id AND kind='back') AS back FROM prints WHERE importHash=?",
+              )
               .get(hash);
             if (existing) {
               check(
@@ -433,14 +486,22 @@ export function archive({
               return json({ duplicate: true, id: existing.id });
             }
           }
-          change = db
-            .prepare(
-              "INSERT INTO prints(id,title,taken,notes,original,scan,thumb,back,importHash) VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING",
-            )
-            .run(id, title, taken, notes, original, scan, thumb, back, hash);
+          change = transaction(() =>
+            add({
+              id,
+              title,
+              taken,
+              notes,
+              original,
+              scan,
+              thumb,
+              back,
+              importHash: hash,
+            }),
+          );
         }
         check(
-          change.changes === 1,
+          change === 1,
           "This print was saved elsewhere. Reload before editing it again.",
           409,
         );
@@ -467,8 +528,8 @@ export function archive({
           );
         }
         const bytes = db
-          .prepare("SELECT " + match[2] + " AS bytes FROM prints WHERE id=?")
-          .get(match[1])?.bytes;
+          .prepare("SELECT bytes FROM photos WHERE print=? AND kind=?")
+          .get(match[1], match[2])?.bytes;
         check(bytes, "Photo not found.", 404);
         const file = Buffer.from(
           bytes.buffer,
@@ -501,9 +562,12 @@ export function archive({
     }
   });
   server.on("close", () => {
+    closed = true;
+    clearTimeout(compacting);
     phones.close();
-    backups.close();
-    db.close();
+    upgrade?.cancel();
+    backups?.close();
+    db?.close();
   });
   return server;
 }

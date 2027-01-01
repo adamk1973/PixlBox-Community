@@ -5,6 +5,13 @@ import { basename, dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { pipeline } from "node:stream/promises";
 import { snapshot } from "./backup.js";
+import {
+  hashIndex,
+  photosTable,
+  printWriter,
+  printsTable,
+  snapshotPrefix,
+} from "./storage.js";
 
 function requireThat(ok, message, status = 400) {
   if (!ok) throw Object.assign(new Error(message), { status });
@@ -18,13 +25,13 @@ const fields = "id,title,taken,notes,original,scan,thumb,back,version";
 const allFields = fields + ",removed,faces,importHash";
 const legacyTable =
   "CREATE TABLE prints(id TEXT PRIMARY KEY,title TEXT,taken TEXT,notes TEXT,original BLOB,scan BLOB,thumb BLOB,back BLOB,version INTEGER DEFAULT 1";
-const currentTable =
+const singleTable =
   legacyTable +
   ",removed INTEGER DEFAULT 0,faces TEXT DEFAULT '[]',importHash TEXT";
 const normalize = (sql) => sql.replaceAll(" NOT NULL", "").replace(/\s/g, "");
 
 // Never attach a supplied database, run its DDL, or copy it over our live file.
-// Allow only the two released PixlBox schemas, then copy validated data rows.
+// Allow only the three released PixlBox schemas, then copy validated data rows.
 function inspect(file, { imageType, namedFaces }, insert) {
   let source;
   try {
@@ -33,43 +40,55 @@ function inspect(file, { imageType, namedFaces }, insert) {
       "PRAGMA trusted_schema=OFF; PRAGMA cell_size_check=ON; PRAGMA mmap_size=0; BEGIN",
     );
     const schema = source
-      .prepare("SELECT type,name,sql FROM sqlite_schema LIMIT 4")
+      .prepare("SELECT type,name,sql FROM sqlite_schema LIMIT 6")
       .all();
-    const table = schema.find((x) => x.type === "table" && x.name === "prints");
+    const has = (type, name, sql) =>
+      schema.some(
+        (x) =>
+          x.type === type &&
+          x.name === name &&
+          (sql ? x.sql && normalize(x.sql) === normalize(sql) : x.sql === null),
+      );
+    const automatic = has("index", "sqlite_autoindex_prints_1");
     const legacy =
-      table && normalize(table.sql) === normalize(legacyTable + ") STRICT");
-    requireThat(
-      legacy ||
-        (table &&
-          normalize(table.sql) === normalize(currentTable + ") STRICT")),
-      invalid,
-    );
-    requireThat(
-      schema.length === (legacy ? 2 : 3) &&
-        schema.some(
-          (x) =>
-            x.type === "index" &&
-            x.name === "sqlite_autoindex_prints_1" &&
-            x.sql === null,
-        ) &&
-        (legacy ||
-          schema.some(
-            (x) =>
-              x.type === "index" &&
-              x.name === "bulk_original" &&
-              x.sql ===
-                "CREATE UNIQUE INDEX bulk_original ON prints(importHash)",
-          )),
-      invalid,
-    );
+      schema.length === 2 &&
+      automatic &&
+      has("table", "prints", legacyTable + ") STRICT");
+    const single =
+      schema.length === 3 &&
+      automatic &&
+      has("table", "prints", singleTable + ") STRICT") &&
+      has("index", "bulk_original", hashIndex);
+    const split =
+      schema.length === 5 &&
+      automatic &&
+      has("table", "prints", printsTable) &&
+      has("table", "photos", photosTable) &&
+      has("index", "sqlite_autoindex_photos_1") &&
+      has("index", "bulk_original", hashIndex);
+    requireThat(legacy || single || split, invalid);
     requireThat(
       source.prepare("PRAGMA integrity_check(1)").get().integrity_check ===
         "ok",
       invalid,
     );
-    const columns = legacy
-      ? fields + ",0 AS removed,'[]' AS faces,NULL AS importHash"
-      : allFields;
+    if (split)
+      requireThat(
+        !source
+          .prepare(
+            "SELECT 1 FROM photos WHERE kind NOT IN ('original','scan','thumb','back') OR print NOT IN (SELECT id FROM prints) LIMIT 1",
+          )
+          .get(),
+        invalid,
+      );
+    const photo = (kind) =>
+      `(SELECT bytes FROM photos WHERE print=prints.id AND kind='${kind}') AS ${kind}`;
+    const columns = split
+      ? "id,title,taken,notes,version,removed,faces,importHash," +
+        ["original", "scan", "thumb", "back"].map(photo).join(",")
+      : legacy
+        ? fields + ",0 AS removed,'[]' AS faces,NULL AS importHash"
+        : allFields;
     const bad = source
       .prepare(
         `SELECT 1 FROM (SELECT ${columns} FROM prints)
@@ -150,6 +169,8 @@ function revision(db) {
 }
 
 function replace(db, validators, pending) {
+  // The recovery copy keeps these photos, so skip overwriting them here.
+  db.exec("PRAGMA secure_delete=OFF");
   db.exec("BEGIN IMMEDIATE");
   try {
     requireThat(revision(db) === pending.revision, conflict, 409);
@@ -159,35 +180,27 @@ function replace(db, validators, pending) {
       db.prepare("SELECT coalesce(max(version),0) AS highest FROM prints").get()
         .highest + 1,
     );
-    db.exec("DELETE FROM prints");
-    const save = db.prepare(
-      "INSERT INTO prints(" + allFields + ") VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+    db.exec("DELETE FROM photos; DELETE FROM prints");
+    const save = printWriter(db);
+    const summary = inspect(pending.file, validators, (row) =>
+      save({ ...row, version: Math.max(floor, row.version + 1) }),
     );
-    const summary = inspect(pending.file, validators, (row) => {
-      save.run(
-        row.id,
-        row.title,
-        row.taken,
-        row.notes,
-        row.original,
-        row.scan,
-        row.thumb,
-        row.back,
-        Math.max(floor, row.version + 1),
-        row.removed,
-        row.faces,
-        row.importHash,
-      );
-    });
     db.exec("COMMIT");
     return summary;
   } catch (error) {
     if (db.isTransaction) db.exec("ROLLBACK");
     throw error;
+  } finally {
+    db.exec("PRAGMA secure_delete=ON");
   }
 }
 
-export function createBackupService({ db, directory, ...validators }) {
+export function createBackupService({
+  db,
+  directory,
+  changed = () => {},
+  ...validators
+}) {
   let epoch = 0,
     busy = false,
     pending = null;
@@ -214,6 +227,9 @@ export function createBackupService({ db, directory, ...validators }) {
     return entry.id;
   }
   return {
+    get busy() {
+      return busy;
+    },
     get epoch() {
       return epoch;
     },
@@ -234,7 +250,7 @@ export function createBackupService({ db, directory, ...validators }) {
       try {
         if (req.method === "POST" && path === "/api/backup") {
           await clear(pending);
-          temp = await mkdtemp(join(directory, ".snapshot-"));
+          temp = await mkdtemp(join(directory, snapshotPrefix));
           const file = await snapshot(directory, temp);
           const { size } = await stat(file);
           const id = hold("download", temp, file);
@@ -251,7 +267,7 @@ export function createBackupService({ db, directory, ...validators }) {
             "The archive drive needs more free space for this file.",
             413,
           );
-          temp = await mkdtemp(join(directory, ".snapshot-"));
+          temp = await mkdtemp(join(directory, snapshotPrefix));
           const file = join(temp, "review.sqlite");
           await pipeline(
             req,
@@ -311,6 +327,7 @@ export function createBackupService({ db, directory, ...validators }) {
         );
         const summary = replace(db, validators, entry);
         epoch++;
+        changed();
         return json({
           ...summary,
           recovery:

@@ -37,7 +37,7 @@ function pairing() {
   }
 }
 const pair = pairing();
-async function request(path, id = "", body) {
+async function request(path, id = "", body = "") {
   const response = await fetch("/" + path, {
     method: "POST",
     headers: {
@@ -46,7 +46,7 @@ async function request(path, id = "", body) {
       "X-Transfer": id,
     },
     body,
-    signal: AbortSignal.timeout(body ? 90000 : 12000),
+    signal: AbortSignal.timeout(path === "send" ? 90000 : 12000),
   });
   const result = await response.json();
   if (!response.ok)
@@ -126,34 +126,80 @@ function Capture({ label, choose, busy, cancel, remove }) {
     </fieldset>
   );
 }
+// The camera may not keep its own copy. If the PC goes away before a print is
+// saved, offer the photos still held by this page.
+function Unsaved({ prints }) {
+  const [links, setLinks] = useState([]);
+  useEffect(() => {
+    const next = prints.flatMap((print, i) =>
+      ["front", "back"]
+        .filter((side) => print[side])
+        .map((side) => ({
+          url: URL.createObjectURL(print[side]),
+          name:
+            "Unsaved print " +
+            (i + 1) +
+            "_" +
+            side +
+            "." +
+            print[side].type.split("/")[1].replace("jpeg", "jpg"),
+        })),
+    );
+    setLinks(next);
+    return () => next.forEach(({ url }) => URL.revokeObjectURL(url));
+  }, [prints]);
+  return (
+    <details className="phone-unsaved">
+      <summary>
+        {prints.length === 1
+          ? "1 sent print may not be saved yet"
+          : prints.length + " sent prints may not be saved yet"}
+      </summary>
+      <p>
+        Keep this page open and reconnect your PC. If the scan session has
+        ended, download the photos here so you can import them later.
+      </p>
+      <ul>
+        {links.map(({ url, name }) => (
+          <li key={url}>
+            <a href={url} download={name}>
+              {name}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
 function Scanner() {
   const [connected, setConnected] = useState(false);
   const [front, setFront] = useState(null),
     [back, setBack] = useState(null);
-  const [id, setId] = useState(""),
-    [waiting, setWaiting] = useState(false);
-  const [saved, setSaved] = useState(0),
-    [problem, setProblem] = useState("");
+  const [id, setId] = useState("");
+  // Prints on the PC that are not saved or removed there yet.
+  const [sent, setSent] = useState([]);
+  const held = useRef(sent);
+  held.current = sent;
+  const [{ waiting, saved }, setProgress] = useState({ waiting: 0, saved: 0 });
+  const [problem, setProblem] = useState("");
   const [editing, setEditing] = useState("");
   const { busy, error, setError, run } = useAsyncAction();
   const review = front && !editing;
   const title = !connected
     ? "Connecting to your PC…"
-    : waiting
-      ? "Check your PC"
-      : editing === "Back"
-        ? back
-          ? "Edit the back"
-          : "Add the back"
-        : editing
-          ? "Retake the front"
-          : review
-            ? back
-              ? "Both sides"
-              : "Check your photo"
-            : saved
-              ? "Next print"
-              : "Scan a print";
+    : editing === "Back"
+      ? back
+        ? "Edit the back"
+        : "Add the back"
+      : editing
+        ? "Retake the front"
+        : review
+          ? back
+            ? "Both sides"
+            : "Check your photo"
+          : saved || waiting
+            ? "Next print"
+            : "Scan a print";
   const heading = useRef(null);
   const discard = useRef(null);
   const [removed, setRemoved] = useState(false);
@@ -162,45 +208,63 @@ function Scanner() {
     window.scrollTo(0, 0);
   }, [title]);
 
-  function update(result) {
+  const check = (path, transfer) =>
+    request(path, transfer, held.current.map((print) => print.id).join(","));
+  function update({ waiting, saved, states = {} }) {
     setConnected(true);
     setProblem("");
-    if (result.state === "waiting") {
-      if (result.pending) setId(result.pending);
-      setEditing("");
-      setWaiting(true);
-      setError("");
-    } else if (result.state === "saved" || result.state === "skipped") {
-      setWaiting(false);
-      setId("");
-      setEditing("");
-      if (result.state === "saved") setSaved((n) => n + 1);
-      setRemoved(result.state === "skipped");
-      setFront(null);
-      setBack(null);
-      setError("");
-    }
+    setProgress({ waiting, saved });
+    setSent((list) =>
+      list.some((print) => ["saved", "skipped"].includes(states[print.id]))
+        ? list.filter(
+            (print) => !["saved", "skipped"].includes(states[print.id]),
+          )
+        : list,
+    );
   }
+  function delivered(transfer, result) {
+    setSent((list) => [
+      ...list.filter((print) => print.id !== transfer),
+      { id: transfer, front, back },
+    ]);
+    update(result);
+    setId("");
+    setFront(null);
+    setBack(null);
+    setRemoved(false);
+  }
+  useEffect(() => {
+    if (!sent.length && !front) return;
+    const warn = (event) => {
+      event.preventDefault();
+      event.returnValue = true;
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [!!sent.length, !!front]);
   useEffect(() => {
     if (!pair || busy) return;
     let timer,
       version = 0;
     async function poll() {
       clearTimeout(timer);
-      const check = ++version;
+      const turn = ++version;
       if (document.hidden) return;
       try {
-        const result = await request(connected ? "status" : "join", id);
-        if (check === version) update(result);
+        const result = await check(connected ? "status" : "join", id);
+        if (turn !== version) return;
+        // A lost reply can hide a send that reached the PC.
+        if (id && result.state !== "ready") delivered(id, result);
+        else update(result);
       } catch (e) {
-        if (check === version)
+        if (turn === version)
           setProblem(
             e instanceof TypeError || e.name === "TimeoutError"
               ? "Can’t reach your PC. Check Wi-Fi and keep the scan session open."
               : e.message,
           );
       }
-      if (check === version) timer = setTimeout(poll, waiting ? 1200 : 4000);
+      if (turn === version) timer = setTimeout(poll, waiting ? 2000 : 4000);
     }
     // The camera can suspend the tab. Discard old checks and reconnect on return.
     document.addEventListener("visibilitychange", poll);
@@ -210,7 +274,7 @@ function Scanner() {
       clearTimeout(timer);
       document.removeEventListener("visibilitychange", poll);
     };
-  }, [connected, id, waiting, busy]);
+  }, [connected, id, !!waiting, busy]);
 
   function edit(side) {
     setEditing(side);
@@ -253,11 +317,11 @@ function Scanner() {
         // A failed background check must not block Send. On retry, ask about
         // the same transfer first in case only the response was lost.
         if (problem || id) {
-          const status = await request("status", transfer);
-          if (status.state !== "ready") return update(status);
+          const status = await check("status", transfer);
+          if (status.state !== "ready") return delivered(transfer, status);
         }
         const data = await seal(front, back, transfer);
-        update(await request("send", transfer, data));
+        delivered(transfer, await request("send", transfer, data));
       } catch (e) {
         if (e instanceof TypeError || e.name === "TimeoutError")
           throw new Error(
@@ -290,7 +354,7 @@ function Scanner() {
             <h1 ref={heading} tabIndex={-1}>
               {title}
             </h1>
-            {connected && review && !waiting && !id && (
+            {connected && review && !id && (
               <button
                 className="delete-print"
                 disabled={busy}
@@ -330,14 +394,10 @@ function Scanner() {
               </button>
             </div>
           </dialog>
-          {(!connected || waiting) && problem && <p role="alert">{problem}</p>}
+          {!connected && problem && <p role="alert">{problem}</p>}
+          {problem && !!sent.length && <Unsaved prints={sent} />}
           {connected &&
-            (waiting ? (
-              <p role="status">
-                Review the print on your PC and choose <b>Save &amp; next</b>.
-                Keep this page open for your next photo.
-              </p>
-            ) : review ? (
+            (review ? (
               <>
                 <fieldset disabled={busy} className="phone-previews">
                   <Preview
@@ -385,6 +445,14 @@ function Scanner() {
                 {removed && !editing && (
                   <p role="status">Scan removed. Ready for another photo.</p>
                 )}
+                {!editing && !problem && waiting > 0 && (
+                  <p role="status" className="phone-waiting">
+                    <Check />
+                    {waiting === 1
+                      ? "1 print waiting for review on your PC"
+                      : waiting + " prints waiting for review on your PC"}
+                  </p>
+                )}
                 <p>
                   {editing === "Back"
                     ? "Photograph any handwriting on the back. Both sides will travel together."
@@ -410,7 +478,10 @@ function Scanner() {
                   }
                 />
                 {!editing && (
-                  <small>Only photos you send go to the paired PC.</small>
+                  <small>
+                    Only photos you send go to the paired PC. Keep this page
+                    open until they are all saved there.
+                  </small>
                 )}
               </>
             ))}

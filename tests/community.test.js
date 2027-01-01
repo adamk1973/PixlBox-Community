@@ -34,6 +34,30 @@ test("folder pairs respect directories, and lone backs and ambiguous matches sta
   );
   assert.equal(warnings.length, 4);
 });
+test("Epson FastFoto sets keep the original, its enhanced copy and the back together", () => {
+  const plan = (...names) =>
+    planImport(names.map((name) => ({ name }))).items.map((x) => [
+      x.title,
+      x.file.name,
+      x.enhanced?.name,
+      x.back?.name,
+    ]);
+  const set = ["Box_0001.jpg", "Box_0001_a.jpg", "Box_0001_b.jpg"];
+  assert.deepEqual(plan(...set), [["Box_0001", ...set]]);
+  assert.deepEqual(plan(...set.toReversed()), [["Box_0001", ...set]]);
+  assert.deepEqual(plan("Lake.jpg", "Lake_a.jpg"), [
+    ["Lake", "Lake.jpg", "Lake_a.jpg", undefined],
+  ]);
+  assert.deepEqual(plan("Lake_a.jpg", "Lake_b.jpg"), [
+    ["Lake", "Lake_a.jpg", undefined, "Lake_b.jpg"],
+  ]);
+  for (const mixed of [
+    ["Lake.jpg", "Lake.png", "Lake_a.jpg"],
+    ["Lake_front.jpg", "Lake_a.jpg"],
+    ["Lake.jpg", "Lake_a.jpg", "Lake_a.png"],
+  ])
+    assert.deepEqual(plan(...mixed), []);
+});
 test("Immich export pairs JPEG and PNG with escaped XMP. A failed write cannot report a completed print.", async () => {
   const p = {
     id: "mock",
@@ -152,7 +176,11 @@ test("upgrade an existing print, test local model separation and back up a runni
   const check = new DatabaseSync(backup, { readOnly: true });
   try {
     assert.deepEqual(
-      Buffer.from(check.prepare("SELECT original FROM prints").get().original),
+      Buffer.from(
+        check
+          .prepare("SELECT bytes AS original FROM photos WHERE kind='original'")
+          .get().original,
+      ),
       original,
     );
   } finally {

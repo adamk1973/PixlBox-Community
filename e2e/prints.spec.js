@@ -85,6 +85,34 @@ test("local print workflow, failure and retry", async ({ page }, info) => {
       );
     }
     await checkView("pair");
+    // Replace a wrong back. The saved one stays until the change is saved.
+    await page.locator('input[type="file"]').setInputFiles("public/place.jpg");
+    await expect(page.getByText(/Saving replaces the back/)).toBeVisible();
+    await checkView("replace-back");
+    await click("Save changes");
+    await page.getByText("At the fair", { exact: true }).click();
+    await click("Back");
+    const replaced = page.waitForEvent("download");
+    await page.getByText("Original", { exact: true }).click();
+    expect(await readFile(await (await replaced).path())).toEqual(
+      await readFile("public/place.jpg"),
+    );
+    await click("Archive");
+    // A print without a back must not show its stored 0 as text.
+    await page
+      .locator('input[type="file"]')
+      .first()
+      .setInputFiles("public/cover.jpg");
+    await click("Save print");
+    await page.getByText("cover", { exact: true }).click();
+    await expect(
+      page.getByRole("button", { name: "Add back of print" }),
+    ).toBeVisible();
+    expect(
+      await page
+        .locator(".workspace")
+        .evaluate((el) => /(^|\n)\s*0\s*(\n|$)/.test(el.innerText)),
+    ).toBe(false);
     expect(issues).toEqual([]);
   } finally {
     await page.close();

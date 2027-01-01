@@ -127,3 +127,19 @@
 **Why** — A thumbnail should be safe to inspect. Confirming the reviewed set protects prints that changed in another tab. The router route helps Windows distinguish a home connection from virtual adapters with similar names.
 
 **Alternatives considered** — A fixed expiry could remove irreplaceable scans. A second database would split the existing backups. Listing every interface in the main pairing flow is confusing and preventing manual override could strand people with more than one network.
+
+## 2027-01-01 | Keep photos apart from print details
+
+**What** — Store image bytes in their own table and copy earlier archives into a new file on first open. Keep the earlier file as a restore point. Return deleted space with incremental vacuum and overwrite deleted photos.
+
+**Why** — Every listing read through full-size images, and Empty Trash rewrote the whole archive while the app was frozen. Change the layout before many people hold archives in the first one.
+
+**Alternatives considered** — A metadata index leaves Trash slow. Files on disk split the single-file backup. Changing the file in place needs less space but gives up an untouched copy of irreplaceable photos.
+
+## 2027-01-01 | Scan first, review later
+
+**What** — Let the phone send up to 25 prints while the PC reviews them in order, and extend the session with activity.
+
+**Why** — Waiting for a review after every photo sends people back and forth between a shoebox and the PC.
+
+**Alternatives considered** — Saving phone scans without review gives up the crop and title check. Writing waiting photos to disk leaves private files behind after a crash. The phone keeps its own copy until the PC confirms the save.

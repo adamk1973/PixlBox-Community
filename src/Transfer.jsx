@@ -43,9 +43,11 @@ export function Import({ close, startBatch }) {
         }
         setIndex(++n);
         try {
-          const { file, back, title } = item;
+          const { file, back, enhanced, title } = item;
           if (back) (await openImage(back)).close();
-          const bitmap = await openImage(file);
+          if (enhanced) (await openImage(file)).close();
+          // Keep the scanner's own correction as the edited scan.
+          const bitmap = await openImage(enhanced || file);
           try {
             const { scan, thumb } = await renderScan(bitmap, {
               corners: fullFrame,
@@ -160,12 +162,15 @@ export function Import({ close, startBatch }) {
                   {plan.items.filter((x) => x.back).length} paired
                 </strong>
                 <ul>
-                  {plan.items.slice(0, 100).map(({ file, back }, i) => (
-                    <li key={i}>
-                      {file.webkitRelativePath || file.name}
-                      {back && " + " + back.name}
-                    </li>
-                  ))}
+                  {plan.items
+                    .slice(0, 100)
+                    .map(({ file, back, enhanced }, i) => (
+                      <li key={i}>
+                        {file.webkitRelativePath || file.name}
+                        {enhanced && " + " + enhanced.name + " (enhanced)"}
+                        {back && " + " + back.name}
+                      </li>
+                    ))}
                 </ul>
                 {plan.items.length > 100 && (
                   <small>Showing the first 100 prints.</small>
@@ -209,7 +214,8 @@ export function Import({ close, startBatch }) {
               Keep each pair in the same folder. Use matching names such as{" "}
               <b>Fair_front.jpg</b> and <b>Fair_back.jpg</b>, or{" "}
               <b>Fair_a.jpg</b> and <b>Fair_b.jpg</b>. A plain front like{" "}
-              <b>Fair.jpg</b> also works.
+              <b>Fair.jpg</b> also works. Epson FastFoto folders pair up too,
+              with the original and its color-corrected copy kept together.
             </p>
             <small>
               Review pairs before importing. Ambiguous matches and lone backs

@@ -8,7 +8,7 @@ export async function api(path, body) {
   if (!response.ok)
     throw Object.assign(
       new Error(data.error || "Could not reach the archive."),
-      { status: response.status },
+      { status: response.status, upgrading: data.upgrading },
     );
   return data;
 }

@@ -112,7 +112,7 @@ function Editor({ print, ai, ollama, close, saved, moved, session, editCopy }) {
   const isNew = !!print.file;
   const scanPreview = usePreview(preview),
     reverse = usePreview(back);
-  const hasBack = !!back || print.hasBack;
+  const hasBack = !!(back || print.hasBack);
   const edit = { corners: crop, turns, enhance, adjustments };
   const h = useRef();
   const discard = useRef();
@@ -418,8 +418,20 @@ function Editor({ print, ai, ollama, close, saved, moved, session, editCopy }) {
         <p className="session-progress" role="status">
           {session.count} saved locally ·{" "}
           {session.phone
-            ? "From your phone"
+            ? session.waiting
+              ? session.waiting + " more waiting from your phone"
+              : "From your phone"
             : session.remaining + " left to review"}
+          {session.phone && (
+            <button
+              className="plain"
+              type="button"
+              disabled={busy}
+              onClick={session.finish}
+            >
+              Finish session
+            </button>
+          )}
         </p>
       )}
       <div className="workspace">
@@ -441,24 +453,28 @@ function Editor({ print, ai, ollama, close, saved, moved, session, editCopy }) {
                   {s === "front" ? "Front" : "Back"}
                 </button>
               ))}
-            {!print.hasBack && (
-              <Picker
-                onFile={(file) => {
-                  setWorking("back");
-                  run(async () => {
-                    (await openImage(file)).close();
-                    setBack(file);
-                    setSide("back");
-                    setSuggestion("");
-                  });
-                }}
-              >
-                <ImagePlus />
-                {back ? "Replace back" : "Add back of print"}
-              </Picker>
-            )}
+            <Picker
+              onFile={(file) => {
+                setWorking("back");
+                run(async () => {
+                  (await openImage(file)).close();
+                  setBack(file);
+                  setSide("back");
+                  setSuggestion("");
+                });
+              }}
+            >
+              <ImagePlus />
+              {hasBack ? "Replace back" : "Add back of print"}
+            </Picker>
           </fieldset>
           <PrintPreview src={src} side={side} fault={fault} />
+          {side === "back" && !!(back && print.hasBack) && (
+            <p className="crop-result" role="status">
+              Saving replaces the back already in your archive. To keep the old
+              one, download Original below first.
+            </p>
+          )}
           {isNew && side === "front" && preview && (triedCrop || adjusted) && (
             <p className="crop-result" role="status">
               {cropped
@@ -697,7 +713,22 @@ function App() {
   const [query, setQuery] = useState(""),
     [message, setMessage] = useState("");
   const { busy, error, run } = useAsyncAction();
-  const load = () => run(async () => setCatalog(await api("prints")));
+  const [upgrading, setUpgrading] = useState(null);
+  const load = () =>
+    run(async () => {
+      for (;;) {
+        try {
+          const next = await api("prints");
+          setCatalog(next);
+          return next;
+        } catch (e) {
+          // Archives from earlier versions are copied once into a faster file.
+          if (!e.upgrading) throw e;
+          setUpgrading(e.upgrading);
+          await new Promise((resolve) => setTimeout(resolve, 1000));
+        }
+      }
+    });
   function showTrash(open) {
     clearFilters();
     setMessage("");
@@ -705,16 +736,13 @@ function App() {
     load();
     listHeading.current?.focus();
   }
-  function emptied({ deleted, compacted }) {
+  function emptied({ deleted }) {
     setCatalog((c) => ({ ...c, prints: c.prints.filter((p) => !p.removed) }));
     setTrashAction(null);
     clearFilters();
     setMessage(
       (deleted === 1 ? "1 print" : deleted + " prints") +
-        " permanently deleted." +
-        (compacted
-          ? ""
-          : " PixlBox can reuse the space, but the archive file could not shrink."),
+        " permanently deleted.",
     );
     window.scrollTo(0, 0);
     listHeading.current?.focus();
@@ -853,7 +881,26 @@ function App() {
                 {(!catalog || trash) && <button onClick={load}>Retry</button>}
               </p>
             )}
-            {!catalog && busy && <p role="status">Opening your archive…</p>}
+            {!catalog && busy && !upgrading && (
+              <p role="status">Opening your archive…</p>
+            )}
+            {!catalog && busy && upgrading && (
+              <section className="upgrading">
+                <h1>Updating your archive</h1>
+                <p>
+                  This happens once and makes large archives open quickly. Your
+                  current archive file is kept as a separate copy.
+                </p>
+                <progress
+                  aria-label="Archive update"
+                  value={upgrading.done}
+                  max={upgrading.total}
+                />
+                <p role="status">
+                  {upgrading.done} of {upgrading.total} prints
+                </p>
+              </section>
+            )}
             {catalog && (
               <>
                 <div className="heading">
@@ -925,6 +972,14 @@ function App() {
                     )}
                   </div>
                 </div>
+                {catalog.recovery && !trash && (
+                  <p className="trash-help" role="status">
+                    Archive updated. Your previous archive file is in the data
+                    folder under “{catalog.recovery}”. Once your photos look
+                    right and you have a backup, you can delete it to free
+                    space.
+                  </p>
+                )}
                 {message && (
                   <p className="saved" role="status">
                     <Check />

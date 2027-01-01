@@ -5,7 +5,7 @@ $root=(Resolve-Path "$PSScriptRoot\..\..").Path
 Set-Location -LiteralPath $PSScriptRoot
 New-Item -ItemType Directory -Path payload | Out-Null
 Copy-Item -LiteralPath "$root\dist" -Destination payload -Recurse
-foreach($file in 'server.js','package.json','backup.js','backup-service.js','phone-service.js','LICENSE','BRANDING.md','SECURITY.md'){
+foreach($file in 'server.js','package.json','backup.js','backup-service.js','phone-service.js','storage.js','LICENSE','BRANDING.md','SECURITY.md'){
     Copy-Item -LiteralPath "$root\$file" -Destination payload
 }
 Copy-Item -LiteralPath desktop.js -Destination payload

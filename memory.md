@@ -75,3 +75,11 @@ Review generates only the displayed JPEG from the shared developScan pipeline. A
 ## 2026-12-31 | Trash and simpler phone pairing
 
 Trash persists in the existing SQLite prints table. Opening a card previews it. Restore is explicit. Empty Trash confirms a count, checks every removed ID and version in a transaction, deletes only those rows and attempts compaction. A search hiding items disables the action. There is no timed purge. Tests use temporary archives. Windows phone setup prefers the home route over host-only adapters. Network details stay under Change network. Opening setup still does not start the receiver.
+
+## 2027-01-01 | Separate photo storage and phone queue
+
+Listing a 2,000-print, 13.5 GB test archive took 7 to 10 seconds because image bytes shared a row with the details. storage.js now keeps them in a photos table. The same archive lists in 17 ms and emptying one print from Trash takes 27 ms instead of 87 seconds. Updating that archive took 39 seconds with progress shown. Archives created by the real v0.1.0-alpha.1 code were updated, compared and restored in tests.
+
+The phone can send up to 25 prints ahead of the PC review. Activity extends the session. Startup removes private .snapshot- folders left by a crash. Import pairs Epson FastFoto original, _a and _b files. A wrong back can be replaced. Fronts without a back no longer show a stray 0.
+
+Still open: physical phones and a real FastFoto folder, the packages workflow still publishes a fixed 0.1.0-alpha.1 image tag and must change before the next release, and refresh the Store and README images.

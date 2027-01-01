@@ -205,7 +205,12 @@ test("pair a phone, save two prints and stop the receiver", async ({
           );
         }
         await click(phone, "Send to PC");
-        await expect(phone.getByText("Check your PC")).toBeVisible();
+        await expect(
+          phone.getByText("1 print waiting for review on your PC"),
+        ).toBeVisible();
+        await expect(
+          phone.getByRole("button", { name: "Take photo" }),
+        ).toBeEnabled();
         await expect(page.getByText("Review print")).toBeAttached({
           timeout: 12000,
         });
@@ -227,7 +232,7 @@ test("pair a phone, save two prints and stop the receiver", async ({
           );
           await click(page, "Save & next");
           await expect(page.getByRole("alert")).toContainText("Test failure");
-          await expect(phone.getByText("Check your PC")).toBeVisible();
+          await expect(phone.getByText(/1 print waiting/)).toBeVisible();
         } else {
           await expect(page.getByLabel("Date or year")).toHaveValue("1940");
           await expect(
@@ -366,9 +371,9 @@ test("delete an unsaved phone scan without saving it or losing a failed draft", 
       await expect(page.getByRole("dialog").getByRole("alert")).toContainText(
         "draft is still here",
       );
-      await expect(phone.getByText("Check your PC")).toBeVisible();
+      await expect(phone.getByText(/1 print waiting/)).toBeVisible();
       await click(page, "Delete scan");
-      await expect(phone.getByText(/Scan removed/)).toBeVisible({
+      await expect(phone.getByText(/waiting for review/)).toHaveCount(0, {
         timeout: 9000,
       });
       await expect(
@@ -438,7 +443,7 @@ test("phone crops a print on a table, reports missed edges and saves adjusted co
       .setInputFiles({ name: "print.png", mimeType: "image/png", buffer });
     await phone.getByAltText("Front preview").waitFor();
     await click(phone, "Send to PC");
-    await expect(phone.getByText("Check your PC")).toBeVisible();
+    await expect(phone.getByText(/1 print waiting/)).toBeVisible();
     await previews.waitFor({ timeout: 12000 });
   };
   try {
@@ -594,6 +599,91 @@ test("phone crops a print on a table, reports missed edges and saves adjusted co
           expect(red).toBeLessThan(148);
           expect(Math.abs(red - previewRed)).toBeLessThan(3);
         }
+      }
+    });
+  } finally {
+    await phone.close();
+  }
+});
+
+test("scan a stack on the phone first, then review it on the PC in order", async ({
+  page,
+  browser,
+}, info) => {
+  test.setTimeout(80000);
+  const phone = await browser.newPage({
+    viewport: { width: 390, height: 844 },
+    isMobile: true,
+    hasTouch: true,
+  });
+  try {
+    await withArchive(page, async (base) => {
+      await click(page, "Scan with phone");
+      await click(page, "Show QR code");
+      await phone.goto(await scanCode(page));
+      const files = ["cover", "outing", "place"];
+      for (const [n, file] of files.entries()) {
+        await phone
+          .getByLabel("Front camera")
+          .setInputFiles("public/" + file + ".jpg");
+        await click(phone, "Send to PC");
+        await expect(
+          phone.getByText(
+            n ? n + 1 + " prints waiting for review" : "1 print waiting",
+          ),
+        ).toBeVisible();
+      }
+      await phone.screenshot({ path: info.outputPath("queue.png") });
+      await expect(
+        page.getByText(/2 more waiting from your phone/),
+      ).toBeVisible({ timeout: 9000 });
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+      ).toBeTruthy();
+      await page.screenshot({ path: info.outputPath("review-queue.png") });
+      const title = page.getByLabel("Title", { exact: true });
+      await title.fill("First");
+      await click(page, "Save & next");
+      await expect(title).toHaveValue(/Print 2/);
+      await expect(phone.getByText("1 saved on your PC")).toBeVisible();
+      // Leaving early asks first and keeps the draft on screen.
+      await click(page, "Finish session");
+      await expect(page.getByRole("dialog")).toContainText("2 prints");
+      await page.screenshot({ path: info.outputPath("finish-early.png") });
+      await click(page, "Keep reviewing");
+      await expect(title).toHaveValue(/Print 2/);
+      await title.fill("Second");
+      await click(page, "Save & next");
+      await expect(title).toHaveValue(/Print 3/);
+      await expect(phone.getByText("2 saved on your PC")).toBeVisible();
+      await click(page, "Finish session");
+      await expect(page.getByRole("dialog")).toContainText("1 print from");
+      await click(page, "Finish anyway");
+      await expect(page.getByText("2 saved locally.")).toBeVisible();
+      // The phone still holds the print the PC never saved.
+      const unsaved = phone.getByText("1 sent print may not be saved yet");
+      await expect(unsaved).toBeVisible({ timeout: 12000 });
+      await unsaved.click();
+      await phone.screenshot({ path: info.outputPath("unsaved.png") });
+      const download = phone.waitForEvent("download");
+      await phone.getByRole("link", { name: "Unsaved print 1_front" }).click();
+      expect(await readFile(await (await download).path())).toEqual(
+        await readFile("public/place.jpg"),
+      );
+      const { prints } = await (await fetch(base + "/api/prints")).json();
+      expect(prints.map((p) => p.title)).toEqual(["Second", "First"]);
+      for (const [n, file] of [
+        [1, "cover"],
+        [0, "outing"],
+      ]) {
+        const original = await fetch(
+          base + "/api/prints/" + prints[n].id + "/original",
+        );
+        expect(Buffer.from(await original.arrayBuffer())).toEqual(
+          await readFile("public/" + file + ".jpg"),
+        );
       }
     });
   } finally {

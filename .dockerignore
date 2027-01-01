@@ -5,6 +5,7 @@
 !backup.js
 !backup-service.js
 !phone-service.js
+!storage.js
 !phone/
 !index.html
 !public/

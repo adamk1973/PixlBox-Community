@@ -171,7 +171,7 @@ test("failed replacement rolls back the live archive even after a successful rev
       existsSync(join(directory, name, "review.sqlite")),
   );
   const db = new DatabaseSync(join(directory, folder, "review.sqlite"));
-  db.exec("UPDATE prints SET scan=x'00'");
+  db.exec("UPDATE photos SET bytes=x'00' WHERE kind='scan'");
   db.close();
   assert.equal((await post("backup/" + id, undefined, "replace")).status, 400);
   assert.deepEqual(await catalog(), before);

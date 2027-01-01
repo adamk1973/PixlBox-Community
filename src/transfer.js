@@ -13,11 +13,21 @@ export function planImport(files) {
     const suffix = stem.match(/_(front|back|a|b)$/i);
     const title = suffix ? stem.slice(0, -suffix[0].length) : stem;
     const key = dir + title.toLowerCase();
-    if (!groups.has(key)) groups.set(key, { front: [], back: [], title });
+    if (!groups.has(key))
+      groups.set(key, { front: [], a: [], back: [], title });
     const group = groups.get(key);
-    group[suffix && /^(back|b)$/i.test(suffix[1]) ? "back" : "front"].push(f);
+    const side = suffix?.[1].toLowerCase();
+    if (side === "front") group.named = true;
+    group[
+      side === "back" || side === "b" ? "back" : side === "a" ? "a" : "front"
+    ].push(f);
   }
   for (const [key, g] of groups) {
+    // Epson FastFoto writes Fair.jpg, a color-corrected Fair_a.jpg and the back
+    // as Fair_b.jpg. Without a plain file, _a is simply the front.
+    const enhanced =
+      g.front.length === 1 && !g.named && g.a.length === 1 ? g.a[0] : undefined;
+    if (!enhanced) g.front.push(...g.a);
     if (g.front.length !== 1 || g.back.length > 1 || !g.title.trim()) {
       warnings.push(
         key +
@@ -29,6 +39,7 @@ export function planImport(files) {
     items.push({
       file: g.front[0],
       back: g.back[0],
+      enhanced,
       title: g.title.slice(0, 160),
     });
   }
