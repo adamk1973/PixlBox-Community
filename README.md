@@ -110,7 +110,9 @@ Choose **Import → Review one at a time**. Select one or more fronts. Use **Sav
 
 ## Compare colors and explore the timeline
 
-In the front editor, choose **Enhance**. Start with Natural, Light enhance, Restore faded colors or a negative conversion. Fine-tune brightness, contrast, shadows, highlights, saturation, warmth and sharpness on your device. Switch between **Before** and **After** to compare the same crop. **Reset sliders** keeps the selected treatment. **Cancel** discards the current adjustments. **Done** returns to the draft, where the usual save button stores the scan.
+Open **Enhance** on the computer. **Automatic** shows all five presets. Choose **Light enhance** for a little more contrast and detail, **Restore faded colors** for faded prints, or **Natural** for the original colors. Use **Color negative** or **B&W negative** for film. Compare **Before** and **After**, then choose **Done** to return to the draft.
+
+For more control, choose **Manual**. Adjust brightness, contrast, shadows, highlights, saturation, warmth and sharpness on top of the selected preset. Switching presets keeps your adjustments. **Reset sliders** leaves only the preset. **Cancel** discards changes made since opening Enhance. The usual save button stores the scan and preserves your original.
 
 For a saved print, use **Edit a copy → Enhance** for the full controls, or **Compare colors** to preview a restoration next to the original and download a separate JPEG. The saved scan stays unchanged.
 

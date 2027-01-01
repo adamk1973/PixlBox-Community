@@ -15,7 +15,7 @@ test("preview, apply and download restored colors without changing the original"
   const button = (name) => page.getByRole("button", { name, exact: true });
   const compare = button("Compare colors");
   const dialog = page.getByRole("dialog", { name: "Compare colors" });
-  const treatment = page.getByLabel("Color treatment");
+  const preset = (name) => page.getByRole("radio", { name, exact: true });
   const external = [];
   page.on("request", (request) => {
     if (
@@ -34,11 +34,26 @@ test("preview, apply and download restored colors without changing the original"
     const pixels = () => visual.evaluate((c) => c.toDataURL("image/png"));
     const slider = (name) => editor.getByRole("slider", { name, exact: true });
     await adjust.click();
-    await expect(treatment).toHaveValue("natural");
+    await expect(button("Automatic")).toHaveAttribute("aria-pressed", "true");
+    await expect(preset("Natural")).toBeChecked();
+    await expect(editor.getByRole("radio")).toHaveCount(5);
+    await expect(editor.getByRole("slider")).toHaveCount(0);
     await expect(button("Done")).toBeEnabled();
-    await expect(editor.getByRole("slider")).toHaveCount(7);
     await expect.poll(() => visual.evaluate((c) => c.width > 300)).toBe(true);
     const originalView = await pixels();
+    await page.screenshot({ path: info.outputPath("automatic.png") });
+    await preset("Light enhance").check();
+    await expect.poll(pixels).not.toBe(originalView);
+    await button("Before").click();
+    await expect.poll(pixels).toBe(originalView);
+    await preset("Light enhance").click();
+    await expect.poll(pixels).not.toBe(originalView);
+    await preset("Light enhance").press("ArrowDown");
+    await expect(preset("Restore faded colors")).toBeChecked();
+    await preset("Natural").check();
+    await expect.poll(pixels).toBe(originalView);
+    await button("Manual").click();
+    await expect(editor.getByRole("slider")).toHaveCount(7);
     await slider("Brightness").press("End");
     await expect.poll(pixels).not.toBe(originalView);
     await button("Before").click();
@@ -47,7 +62,13 @@ test("preview, apply and download restored colors without changing the original"
     await expect.poll(pixels).not.toBe(originalView);
     await button("Reset sliders").click();
     await expect.poll(pixels).toBe(originalView);
-    await treatment.selectOption("restore");
+    await button("Automatic").click();
+    await preset("Restore faded colors").check();
+    await expect.poll(pixels).not.toBe(originalView);
+    await button("Manual").click();
+    await expect(
+      editor.getByText("Starting point", { exact: false }),
+    ).toContainText("Restore faded colors");
     await slider("Contrast").press("PageUp");
     await expect(button("Done")).toBeEnabled();
     expect(await editor.evaluate((d) => d.scrollWidth <= d.clientWidth)).toBe(
@@ -58,18 +79,34 @@ test("preview, apply and download restored colors without changing the original"
     await expect(adjust).toBeFocused();
     await button("Rotate").click();
     await adjust.click();
-    await expect(treatment).toHaveValue("natural");
+    await expect(preset("Natural")).toBeChecked();
+    await button("Manual").click();
     await expect(slider("Contrast")).toHaveValue("0");
-    await treatment.selectOption("color-negative");
+    await button("Automatic").click();
+    await preset("Color negative").check();
     await expect(button("Done")).toBeEnabled();
-    await treatment.selectOption("restore");
+    await preset("B&W negative").check();
+    await expect(button("Done")).toBeEnabled();
+    await preset("Restore faded colors").check();
+    await button("Manual").click();
     await slider("Brightness").press("PageUp");
     await slider("Sharpness").press("PageUp");
     await button("Done").click();
     await expect(page.getByText(/Custom adjustments/)).toBeVisible();
     await adjust.click();
-    await expect(treatment).toHaveValue("restore");
+    await expect(preset("Restore faded colors")).toBeChecked();
+    await expect(
+      editor.getByText("Manual adjustments are also applied."),
+    ).toBeVisible();
+    await preset("Light enhance").check();
+    await button("Manual").click();
     await expect(slider("Brightness")).toHaveValue("20");
+    await button("Reset sliders").click();
+    await button("Automatic").click();
+    await expect(preset("Light enhance")).toBeChecked();
+    await expect(
+      editor.getByText("Manual adjustments are also applied."),
+    ).toHaveCount(0);
     await editor.getByRole("button", { name: "Cancel" }).click();
     await expect(editor).toHaveCount(0);
     await button("Save print").click();

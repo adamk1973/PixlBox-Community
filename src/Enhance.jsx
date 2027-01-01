@@ -1,8 +1,16 @@
 import React, { useEffect, useRef, useState } from "react";
-import { SlidersHorizontal, RotateCcw } from "lucide-react";
+import { SlidersHorizontal, RotateCcw, Sparkles } from "lucide-react";
 import { developScan, scaled } from "./imaging.js";
 import { adjustPixels, controls, hasAdjustments } from "./adjustments.js";
 import "./enhance.css";
+
+const presets = [
+  ["light", "Light enhance", "Sharpen details and boost contrast."],
+  ["restore", "Restore faded colors", "Bring back color and reduce tints."],
+  ["natural", "Natural", "Start with the original colors."],
+  ["color-negative", "Color negative"],
+  ["bw-negative", "B&W negative"],
+];
 
 export function Enhance({ image, edit, disabled, onApply, frontOnly }) {
   const [open, setOpen] = useState(false);
@@ -12,7 +20,7 @@ export function Enhance({ image, edit, disabled, onApply, frontOnly }) {
       <button
         ref={trigger}
         className="enhance-button"
-        title="Adjust brightness, contrast, shadows, highlights, saturation, warmth and sharpness"
+        title="Choose an automatic preset or adjust colors and sharpness manually"
         type="button"
         disabled={disabled}
         aria-haspopup="dialog"
@@ -41,6 +49,7 @@ function Panel({ image, edit, onApply, onClose }) {
   const canvas = useRef(null);
   const [preset, setPreset] = useState(edit.enhance);
   const [values, setValues] = useState(edit.adjustments);
+  const [manual, setManual] = useState(false);
   const [original, setOriginal] = useState(false);
   const [base, setBase] = useState(null);
   const [error, setError] = useState("");
@@ -97,6 +106,7 @@ function Panel({ image, edit, onApply, onClose }) {
   }, [base, original, values]);
 
   const ready = base?.preset === preset && !error;
+  const custom = hasAdjustments(values);
   return (
     <dialog
       ref={modal}
@@ -172,58 +182,108 @@ function Panel({ image, edit, onApply, onClose }) {
           </div>
         </section>
         <div className="enhance-tools">
-          <label>
-            Color treatment
-            <select
-              value={preset}
-              onChange={(e) => {
-                setOriginal(false);
-                setPreset(e.target.value);
-              }}
-            >
-              <option value="natural">Natural</option>
-              <option value="light">Light enhance</option>
-              <option value="restore">Restore faded colors</option>
-              <option value="color-negative">Color negative</option>
-              <option value="bw-negative">B&amp;W negative</option>
-            </select>
-          </label>
-          {controls.map(([key, label, min = -100]) => {
-            const value = values[key] || 0;
-            return (
-              <label className="adjust-line" key={key}>
-                {label}
-                <input
-                  type="range"
-                  min={min}
-                  max="100"
-                  value={value}
-                  onChange={(e) => {
-                    const number = e.target.valueAsNumber;
-                    setOriginal(false);
-                    setValues((v) => ({ ...v, [key]: number }));
-                  }}
-                />
-                <span aria-hidden="true">
-                  {value > 0 ? "+" : ""}
-                  {value}
-                </span>
-              </label>
-            );
-          })}
-          <button
-            type="button"
-            className="plain"
-            disabled={!hasAdjustments(values)}
-            onClick={() => {
-              setValues({});
-              setOriginal(false);
-            }}
+          <div
+            className="enhance-modes"
+            role="group"
+            aria-label="Enhancement controls"
           >
-            <RotateCcw />
-            Reset sliders
-          </button>
-          <small>Your original stays untouched.</small>
+            <button
+              type="button"
+              aria-pressed={!manual}
+              onClick={() => setManual(false)}
+            >
+              <Sparkles /> Automatic
+            </button>
+            <button
+              type="button"
+              aria-pressed={manual}
+              onClick={() => setManual(true)}
+            >
+              <SlidersHorizontal /> Manual
+            </button>
+          </div>
+          <div
+            className="enhance-options"
+            key={manual ? "manual" : "automatic"}
+          >
+            {!manual && custom && (
+              <small className="enhance-notice">
+                Manual adjustments are also applied.
+              </small>
+            )}
+            {manual ? (
+              <p className="enhance-base">
+                Starting point{" "}
+                <strong>{presets.find(([id]) => id === preset)[1]}</strong>
+              </p>
+            ) : (
+              <div
+                className="enhance-presets"
+                role="radiogroup"
+                aria-label="Automatic presets"
+              >
+                {presets.map(([id, name, detail]) => (
+                  <label className="enhance-preset" key={id}>
+                    <input
+                      type="radio"
+                      name="enhance-preset"
+                      value={id}
+                      checked={id === preset}
+                      aria-label={name}
+                      aria-describedby={detail ? id + "-detail" : undefined}
+                      onClick={() => setOriginal(false)}
+                      onChange={() => setPreset(id)}
+                    />
+                    <span>
+                      {name}
+                      {detail && <small id={id + "-detail"}>{detail}</small>}
+                    </span>
+                  </label>
+                ))}
+              </div>
+            )}
+            {manual &&
+              controls.map(([key, label, min = -100]) => {
+                const value = values[key] || 0;
+                return (
+                  <label className="adjust-line" key={key}>
+                    {label}
+                    <input
+                      type="range"
+                      min={min}
+                      max="100"
+                      value={value}
+                      onChange={(e) => {
+                        const number = e.target.valueAsNumber;
+                        setOriginal(false);
+                        setValues((v) => ({ ...v, [key]: number }));
+                      }}
+                    />
+                    <span aria-hidden="true">
+                      {value > 0 ? "+" : ""}
+                      {value}
+                    </span>
+                  </label>
+                );
+              })}
+            {(manual || custom) && (
+              <button
+                type="button"
+                className="plain"
+                disabled={!custom}
+                onClick={() => {
+                  setValues({});
+                  setOriginal(false);
+                }}
+              >
+                <RotateCcw />
+                Reset sliders
+              </button>
+            )}
+            {(manual || !custom) && (
+              <small>Your original stays untouched.</small>
+            )}
+          </div>
         </div>
       </div>
     </dialog>

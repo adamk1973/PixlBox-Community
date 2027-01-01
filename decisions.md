@@ -111,3 +111,11 @@
 **Why** — A user reviewing a shot could miss the adjustment controls and could not find a clear way to reject the scan. A rejected scan should never count as saved. A deletion failure should keep the draft available to retry.
 
 **Alternatives considered** — Skip print and the below-photo tools were hard to find. Immediate deletion could lose a good scan. Keep one primary save action and a separate confirmation that spells out what will be removed.
+
+## 2026-12-31 | Offer manual adjustments after an automatic starting point
+
+**What** — Expose presets as native radio choices under Automatic. Put the seven range inputs under Manual. Preserve the preset and manual adjustments across switches. Keep the same Done, Cancel and review save controls. Retain the existing Interior-derived hook and MIT notice at the revision above. No new source or motion dependency.
+
+**Why** — Hiding the automatic treatments in a dropdown made them difficult to discover. A photo can benefit from a quick correction followed by a small adjustment to one setting.
+
+**Alternatives considered** — Leaving all controls open competes with the photo on a small screen. Clearing the sliders on a preset change loses work. Show when manual edits are active and offer an explicit reset.

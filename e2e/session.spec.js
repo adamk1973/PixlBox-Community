@@ -30,7 +30,10 @@ const click = (page, name) =>
   page.getByRole("button", { name, exact: true }).click();
 async function checkLight(page) {
   await click(page, "Enhance");
-  await expect(page.getByLabel("Color treatment")).toHaveValue("light");
+  await expect(
+    page.getByRole("radio", { name: "Light enhance" }),
+  ).toBeChecked();
+  await expect(page.getByRole("slider")).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(
     page.getByRole("button", { name: "Enhance", exact: true }),
@@ -293,6 +296,10 @@ test("delete an unsaved phone scan without saving it or losing a failed draft", 
       }
       await click(page, "Back");
       await click(page, "Enhance front");
+      await expect(
+        page.getByRole("radio", { name: "Light enhance" }),
+      ).toBeChecked();
+      await click(page, "Manual");
       await expect(page.getByRole("slider")).toHaveCount(7);
       await page.screenshot({ path: info.outputPath("controls.png") });
       await click(page, "Done");
@@ -489,6 +496,7 @@ test("phone crops a print on a table, reports missed edges and saves adjusted co
         .toBeLessThan(15);
       await title.fill("Manual");
       await click(page, "Enhance");
+      await click(page, "Manual");
       await page.getByRole("slider", { name: "Brightness" }).press("End");
       await click(page, "Done");
       await expect(page.getByText(/Custom adjustments/)).toBeVisible();

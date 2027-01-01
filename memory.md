@@ -65,3 +65,7 @@ Take photo leads directly to a front preview with Send to PC. Add back and Retak
 ## 2026-12-31 | Review print toolbar
 
 Delete replaces Skip print at the left of Review print. Enhance beside Save & next opens all seven controls even when the back is showing. Delete scan discards only the current unsaved draft after confirmation. The phone also has Delete before sending. The saved print action moves the print to recoverable Trash. Test against temporary archives and public sample photos. An already open review keeps the old interface until the next load. Finish pending scans before reloading.
+
+## 2026-12-31 | Automatic presets first
+
+Enhance opens on Automatic. All five presets are visible choices. Phone arrivals start with Light enhance and PC files start with Natural as before. Manual shows the active starting preset and seven sliders. Changing presets retains manual values and shows an adjustment notice. Reset sliders removes only the manual changes. The preview, comparisons and saves still use the existing local processing. See src/Enhance.jsx, src/enhance.css and e2e/restoration.spec.js.

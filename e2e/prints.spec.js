@@ -42,7 +42,7 @@ test("local print workflow, failure and retry", async ({ page }, info) => {
     await click("Auto crop");
     await click("Rotate");
     await click("Enhance");
-    await page.getByLabel("Color treatment").selectOption("restore");
+    await page.getByRole("radio", { name: "Restore faded colors" }).check();
     await click("Done");
     await page.getByLabel("Title").fill("At the fair");
     await page.getByLabel("Date or year").fill("1941");
