@@ -1,0 +1,179 @@
+name: Signed Windows installer
+on:
+  workflow_call:
+  workflow_dispatch:
+    inputs:
+      rehearsal:
+        description: Test packaging only, with no Azure connection or release output
+        type: boolean
+        default: false
+  push:
+    branches: [main]
+    paths: [package.json]
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    if: github.repository == 'adamk1973/PixlBox-Community' && github.ref == 'refs/heads/main'
+    runs-on: windows-2025
+    timeout-minutes: 20
+    outputs:
+      sign: ${{ steps.plan.outputs.sign }}
+      version: ${{ steps.plan.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Sign explicit package requests and version changes on main
+        id: plan
+        env:
+          BEFORE: ${{ github.event.before }}
+          REHEARSAL: ${{ inputs.rehearsal }}
+        run: |
+          $version=(Get-Content package.json -Raw | ConvertFrom-Json).version
+          if ($version -cnotmatch '^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$') {throw 'Invalid version'}
+          $sign=$env:REHEARSAL -ne 'true'
+          if ($env:GITHUB_EVENT_NAME -eq 'push') {
+            $previous=git show "${env:BEFORE}:package.json" | ConvertFrom-Json
+            if ($LASTEXITCODE -or !$previous.version) {throw 'Cannot compare release versions'}
+            $sign=$version -ne $previous.version
+          }
+          "sign=$($sign.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
+          "version=$version" >> $env:GITHUB_OUTPUT
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - run: choco install nsis --yes --no-progress
+      - run: ./packaging/windows/build.ps1
+      - name: Prove the signature gate rejects unsigned executables
+        run: |
+          $env:WINDOWS_PUBLISHER='Rehearsal'
+          $rejected=$false
+          try { ./packaging/windows/verify.ps1 -Paths ./packaging/windows/payload/PixlBox.exe }
+          catch { if ($_.Exception.Message -notmatch 'NotSigned') {throw}; $rejected=$true }
+          if (!$rejected) {throw 'Unsigned launcher was accepted'}
+      - run: ./packaging/windows/test.ps1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.plan.outputs.sign == 'true'
+        with:
+          name: intermediate-windows-${{ github.run_attempt }}
+          retention-days: 1
+          if-no-files-found: error
+          path: |
+            packaging/windows/payload/
+            packaging/windows/Uninstall.exe
+
+  sign:
+    needs: prepare
+    if: needs.prepare.outputs.sign == 'true'
+    outputs:
+      publisher: ${{ steps.config.outputs.publisher }}
+    environment: windows-signing
+    runs-on: windows-2025
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      WINDOWS_PUBLISHER: ${{ vars.WINDOWS_PUBLISHER }}
+      AZURE_CORE_OUTPUT: none
+    steps:
+      - name: Refuse incomplete signing configuration
+        id: config
+        env:
+          TENANT: ${{ vars.AZURE_TENANT_ID }}
+          CLIENT: ${{ vars.AZURE_CLIENT_ID }}
+          ACCOUNT: ${{ vars.SIGNING_ACCOUNT }}
+          PROFILE: ${{ vars.SIGNING_PROFILE }}
+          ENDPOINT: ${{ vars.SIGNING_ENDPOINT }}
+        run: |
+          if (!$env:TENANT -or !$env:CLIENT -or !$env:ACCOUNT -or !$env:PROFILE -or !$env:WINDOWS_PUBLISHER -or
+              $env:ENDPOINT -cnotmatch '^https://[a-z0-9]+\.codesigning\.azure\.net/?$') {
+            throw 'Configure the windows-signing environment first. See packaging/windows/SIGNING.md'
+          }
+          "publisher=$env:WINDOWS_PUBLISHER" >> $env:GITHUB_OUTPUT
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: intermediate-windows-${{ github.run_attempt }}
+          path: packaging/windows
+      - run: choco install nsis --yes --no-progress
+      - uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e # v3.1.1
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          allow-no-subscriptions: true
+      - name: Sign launcher and uninstaller
+        uses: azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2.0.0
+        with:
+          endpoint: ${{ vars.SIGNING_ENDPOINT }}
+          signing-account-name: ${{ vars.SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.SIGNING_PROFILE }}
+          files: |
+            ${{ github.workspace }}\packaging\windows\payload\PixlBox.exe
+            ${{ github.workspace }}\packaging\windows\Uninstall.exe
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+          cache-dependencies: false
+      - name: Verify the inner files and build the installer
+        run: |
+          ./packaging/windows/verify.ps1 -Paths @('packaging/windows/payload/PixlBox.exe','packaging/windows/Uninstall.exe')
+          ./packaging/windows/assemble.ps1
+      - name: Sign final installer
+        uses: azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2.0.0
+        with:
+          endpoint: ${{ vars.SIGNING_ENDPOINT }}
+          signing-account-name: ${{ vars.SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.SIGNING_PROFILE }}
+          files: ${{ github.workspace }}\packaging\windows\PixlBox-Community-${{ needs.prepare.outputs.version }}-Setup-x64.exe
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+          cache-dependencies: false
+      - run: ./packaging/windows/verify.ps1 -Paths 'packaging/windows/PixlBox-Community-${{ needs.prepare.outputs.version }}-Setup-x64.exe'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: candidate-windows-${{ github.run_attempt }}
+          retention-days: 1
+          path: packaging/windows/*-Setup-x64.exe
+          if-no-files-found: error
+
+  verify:
+    needs: [prepare, sign]
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: candidate-windows-${{ github.run_attempt }}
+          path: packaging/windows
+      - name: Verify downloaded setup, installed executables and archive recovery
+        env:
+          WINDOWS_PUBLISHER: ${{ needs.sign.outputs.publisher }}
+        run: ./packaging/windows/test.ps1 -Signed
+      - name: Generate release checksum
+        run: |
+          Set-Location packaging/windows
+          $file=Get-Item 'PixlBox-Community-${{ needs.prepare.outputs.version }}-Setup-x64.exe'
+          $hash=(Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $($file.Name)" | Set-Content -Encoding ascii SHA256SUMS.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-x64-signed-${{ needs.prepare.outputs.version }}
+          if-no-files-found: error
+          path: |
+            packaging/windows/*-Setup-x64.exe
+            packaging/windows/SHA256SUMS.txt

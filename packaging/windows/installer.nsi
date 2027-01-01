@@ -5,8 +5,13 @@ Unicode true
 !define UNINSTALL "Software\Microsoft\Windows\CurrentVersion\Uninstall\PixlBoxCommunity"
 !define MUI_ICON "PixlBox.ico"
 !define MUI_UNICON "PixlBox.ico"
-Name "PixlBox Community 0.1.0 Alpha 1"
-OutFile "PixlBox-Community-0.1.0-alpha.1-Setup-x64.exe"
+Name "PixlBox Community ${VERSION}"
+!ifdef EXTRACT_UNINSTALLER
+  OutFile "bootstrap.exe"
+  !uninstfinalize 'copy /Y "%1" "Uninstall.exe"' = 0
+!else
+  OutFile "PixlBox-Community-${VERSION}-Setup-x64.exe"
+!endif
 InstallDir "$LOCALAPPDATA\Programs\PixlBox Community"
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
@@ -48,10 +53,14 @@ Section "PixlBox"
   !insertmacro StopPixlBox
   SetOutPath "$INSTDIR"
   File /r "payload\*"
-  WriteUninstaller "$INSTDIR\Uninstall.exe"
+  !ifdef EXTRACT_UNINSTALLER
+    WriteUninstaller "$INSTDIR\Uninstall.exe"
+  !else
+    File "Uninstall.exe"
+  !endif
   CreateShortcut "$SMPROGRAMS\PixlBox Community.lnk" "$INSTDIR\PixlBox.exe"
   WriteRegStr HKCU "${UNINSTALL}" "DisplayName" "PixlBox Community"
-  WriteRegStr HKCU "${UNINSTALL}" "DisplayVersion" "0.1.0-alpha.1"
+  WriteRegStr HKCU "${UNINSTALL}" "DisplayVersion" "${VERSION}"
   WriteRegStr HKCU "${UNINSTALL}" "Publisher" "K2 AI Solutions, LLC"
   WriteRegStr HKCU "${UNINSTALL}" "DisplayIcon" "$INSTDIR\PixlBox.exe"
   WriteRegStr HKCU "${UNINSTALL}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
@@ -59,6 +68,7 @@ Section "PixlBox"
   WriteRegDWORD HKCU "${UNINSTALL}" "NoRepair" 1
 SectionEnd
 
+!ifdef EXTRACT_UNINSTALLER
 Section "Uninstall"
   SetShellVarContext current
   !insertmacro StopPixlBox
@@ -68,3 +78,4 @@ Section "Uninstall"
   Delete "$INSTDIR\Uninstall.exe"
   RMDir "$INSTDIR"
 SectionEnd
+!endif

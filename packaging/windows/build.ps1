@@ -1,4 +1,5 @@
 # Run on a clean Windows checkout after npm ci and npm run build.
+param([switch]$Prepare)
 $ErrorActionPreference = 'Stop'
 $root=(Resolve-Path "$PSScriptRoot\..\..").Path
 Set-Location -LiteralPath $PSScriptRoot
@@ -23,5 +24,5 @@ $lines+=foreach($item in Get-ChildItem -LiteralPath $base -Directory -Recurse | 
     'RMDir "$INSTDIR\' + $item.FullName.Substring($base.Length+1) + '"'
 }
 $lines | Set-Content -Encoding utf8 remove-files.nsh
-& "${env:ProgramFiles(x86)}\NSIS\makensis.exe" /V2 installer.nsi
-if ($LASTEXITCODE) {throw 'Failed to build installer'}
+& "$PSScriptRoot\assemble.ps1" -Extract
+if (!$Prepare) { & "$PSScriptRoot\assemble.ps1" }

@@ -1,0 +1,14 @@
+# Windows releases
+
+The [Signed Windows installer workflow](https://github.com/adamk1973/PixlBox-Community/actions/workflows/windows.yml) runs for a version change in package.json on main. It also accepts a manual run on main and is called by Community packages. Use the standalone workflow to build Windows without pushing a Docker image. A manual **rehearsal** exercises the two-pass NSIS build, rejects an unsigned launcher and tests uninstall, reinstall and original recovery without Azure access or a download artifact.
+
+For an actual release, change the version before running. Only the signing job has a GitHub identity token. It runs on a fresh runner without npm build scripts. The first pass produces the launcher and NSIS uninstaller. Microsoft signs them with SHA-256 and an RFC 3161 timestamp, then signs the assembled installer. An independent runner checks the publisher, timestamp and signature on the downloaded installer and the two installed executables. It installs, saves a public sample, uninstalls, reinstalls and verifies the recovered bytes.
+
+Use only **windows-x64-signed-VERSION** after all three jobs pass. Intermediate files are for the same workflow run only. Rerun all jobs together if a run fails. Never substitute an intermediate build. Recheck the downloaded setup with Get-AuthenticodeSignature, compare its SHA-256 to SHA256SUMS.txt and check first-run behavior on a clean Windows PC. Merge the checksum into the release manifest. Publish as a new version after review. Keep prior releases and checksums intact.
+
+## Maintainer setup
+
+1. In [Microsoft Artifact Signing](https://learn.microsoft.com/en-us/azure/artifact-signing/quickstart), validate the organization's public identity and create a Public Trust certificate profile specifically for this app.
+2. Use a dedicated managed identity with the Certificate Profile Signer role only on that profile. Configure [OpenID Connect](https://github.com/Azure/artifact-signing-action/blob/v2.0.0/docs/OIDC.md) with issuer https://token.actions.githubusercontent.com, audience `api://AzureADTokenExchange` and the exact subject from GitHub's repository OIDC settings. Use the returned `sub_claim_prefix` followed by `:environment:windows-signing`. Preserve GitHub's immutable owner and repository IDs.
+3. Restrict the GitHub environment `windows-signing` to the main branch. Configure environment variables `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `SIGNING_ACCOUNT`, `SIGNING_PROFILE`, `SIGNING_ENDPOINT` (the regional service URL) and `WINDOWS_PUBLISHER` (the exact validated certificate simple name). Never commit credentials, export a signing key or give the identity permission to administer the signing account.
+4. Run a full manual build on main. Missing configuration, an incorrect publisher or failed signature checks must stop delivery. The workflow never publishes a GitHub Release or changes the public download links automatically.
