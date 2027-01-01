@@ -221,3 +221,34 @@ test("a wrong back can be replaced, but only from the version on screen", async 
   assert.deepEqual(await read("back"), right);
   assert.deepEqual(await read("original"), bytes);
 });
+
+test("a folder import finds the same original however it was saved before", async (t) => {
+  const { request } = await fixture(t);
+  const send = async (bulk, original = image, back) => {
+    const data = form();
+    data.set("original", original);
+    if (bulk) data.set("bulk", "1");
+    if (back) data.set("back", back);
+    const response = await request("prints", data);
+    return { status: response.status, ...(await response.json()) };
+  };
+  const first = await send(false);
+  // Edit a copy and deliberate second saves share an original.
+  const second = await send(false);
+  assert.equal(second.status, 200);
+  const again = await send(true);
+  assert.equal(again.duplicate, true);
+  const trash = async ({ id }) =>
+    assert.equal((await request(`prints/${id}/trash`, "1")).status, 200);
+  await trash(first);
+  assert.equal((await send(true)).id, second.id);
+  assert.equal((await send(true, image, image)).status, 409);
+  await trash(second);
+  assert.match((await send(true)).error, /Already in Trash/);
+  const other = new Blob([await readFile("public/outing.jpg")]);
+  const fresh = await send(true, other, image);
+  assert.equal(fresh.duplicate, undefined);
+  assert.equal((await send(true, other, image)).id, fresh.id);
+  assert.equal((await send(true, other)).id, fresh.id);
+  assert.equal((await send(false, other)).status, 200);
+});

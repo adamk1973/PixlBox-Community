@@ -262,6 +262,18 @@ export function archive({
       throw error;
     }
   }
+  // Prints saved one at a time by earlier versions, and deliberate second
+  // copies, have no hash. Compare those by size first, which SQLite can read
+  // without loading the photo.
+  function sameOriginal(original, hashed = "") {
+    return db
+      .prepare(
+        `SELECT id,removed,(SELECT bytes FROM photos WHERE print=prints.id AND kind='back') AS back
+        FROM prints WHERE id=? OR (importHash IS NULL AND EXISTS(
+          SELECT 1 FROM photos WHERE print=prints.id AND kind='original' AND length(bytes)=? AND bytes=?))`,
+      )
+      .all(hashed, original.length, original);
+  }
   try {
     const storage = openStorage(directory);
     if (storage.db) opened(storage);
@@ -466,28 +478,28 @@ export function archive({
           const scan = await photo(form.get("scan"), true);
           const thumb = await photo(form.get("thumb"), true);
           backups.checkEpoch(epoch);
-          const hash =
-            form.get("bulk") === "1"
-              ? createHash("sha256").update(original).digest("hex")
-              : null;
-          if (hash) {
-            const existing = db
-              .prepare(
-                "SELECT id,removed,(SELECT bytes FROM photos WHERE print=prints.id AND kind='back') AS back FROM prints WHERE importHash=?",
-              )
-              .get(hash);
-            if (existing) {
-              check(
-                !existing.removed,
-                "Already in Trash. Restore it from there.",
-                409,
+          const hash = createHash("sha256").update(original).digest("hex");
+          const hashed = db
+            .prepare("SELECT id FROM prints WHERE importHash=?")
+            .get(hash);
+          if (form.get("bulk") === "1") {
+            const same = sameOriginal(original, hashed?.id);
+            const active = same.filter((print) => !print.removed);
+            check(
+              active.length || !same.length,
+              "Already in Trash. Restore it from there.",
+              409,
+            );
+            if (active.length) {
+              const match = active.find(
+                (print) => !back || (print.back && back.equals(print.back)),
               );
               check(
-                !back || (existing.back && back.equals(existing.back)),
+                match,
                 "Front already imported. Review its back separately.",
                 409,
               );
-              return json({ duplicate: true, id: existing.id });
+              return json({ duplicate: true, id: match.id });
             }
           }
           change = transaction(() =>
@@ -500,7 +512,9 @@ export function archive({
               scan,
               thumb,
               back,
-              importHash: hash,
+              // The hash is unique in the archive file. A second copy made on
+              // purpose goes without one and sameOriginal still finds it.
+              importHash: hashed ? null : hash,
             }),
           );
         }
