@@ -288,10 +288,14 @@ export function createBackupService({ db, directory, ...validators }) {
             "Content-Length": size,
             "Content-Disposition": 'attachment; filename="' + name + '"',
           });
-          // The client may cancel a download after headers have already been sent.
-          return await pipeline(createReadStream(entry.file), res).catch(
-            () => {},
-          );
+          // The ticket has been consumed. Only the immutable snapshot is in
+          // use now. Release the catalog lock before the client can finish
+          // reading the last byte and immediately request a restore review.
+          const stream = pipeline(createReadStream(entry.file), res);
+          temp = null;
+          return stream
+            .catch(() => {}) // a download can be cancelled after headers
+            .finally(() => clear({ folder: entry.folder }));
         }
         requireThat(
           req.method === "POST" &&
