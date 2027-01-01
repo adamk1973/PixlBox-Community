@@ -27,3 +27,7 @@ The preflight reviewed the complete prior Git history, workflow logs, bundled no
 ## 2026-12-31 | Desktop and Docker
 
 Packaging workflow run [53049009486](https://github.com/adamk1973/PixlBox-Community/actions/runs/53049009486) tested Windows uninstall and reinstall, Docker save/load, volume persistence and public pull. Windows x64 uses loopback port 4378 and preserves the user data folder on uninstall. Linux amd64 uses port 4377 and the pixlbox-data volume. Keep the alpha warning, backups, checksums and unsigned status visible. Test on personal Windows hardware and obtain a signing certificate before a wider stable release.
+
+## 2026-12-31 | Community signing preparation
+
+The Windows alpha remains unsigned. See CODE-SIGNING.md and packaging/windows/SIGNING.md. The Windows build now enforces consistent product name and version for the launcher, uninstaller and setup. GitHub run 53062123612 passed the metadata checks, negative signature test and recovery rehearsal. Live signing depends on Foundation acceptance and manual approvals. Keep third-party executables outside both signing requests. The separate hosted service is outside the project.

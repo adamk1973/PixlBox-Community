@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       rehearsal:
-        description: Test packaging only, with no Azure connection or release output
+        description: Test packaging only, with no signing service connection or release output
         type: boolean
         default: false
   push:
@@ -77,26 +77,25 @@ jobs:
       publisher: ${{ steps.config.outputs.publisher }}
     environment: windows-signing
     runs-on: windows-2025
-    timeout-minutes: 20
+    timeout-minutes: 140
     permissions:
       contents: read
-      id-token: write
+      actions: read
     env:
       WINDOWS_PUBLISHER: ${{ vars.WINDOWS_PUBLISHER }}
-      AZURE_CORE_OUTPUT: none
     steps:
       - name: Refuse incomplete signing configuration
         id: config
         env:
-          TENANT: ${{ vars.AZURE_TENANT_ID }}
-          CLIENT: ${{ vars.AZURE_CLIENT_ID }}
-          ACCOUNT: ${{ vars.SIGNING_ACCOUNT }}
-          PROFILE: ${{ vars.SIGNING_PROFILE }}
-          ENDPOINT: ${{ vars.SIGNING_ENDPOINT }}
+          TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
+          ORG: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          PROJECT: ${{ vars.SIGNPATH_PROJECT }}
+          POLICY: ${{ vars.SIGNPATH_POLICY }}
+          INNER: ${{ vars.SIGNPATH_INNER_CONFIG }}
+          SETUP: ${{ vars.SIGNPATH_SETUP_CONFIG }}
         run: |
-          if (!$env:TENANT -or !$env:CLIENT -or !$env:ACCOUNT -or !$env:PROFILE -or !$env:WINDOWS_PUBLISHER -or
-              $env:ENDPOINT -cnotmatch '^https://[a-z0-9]+\.codesigning\.azure\.net/?$') {
-            throw 'Configure the windows-signing environment first. See packaging/windows/SIGNING.md'
+          if (!$env:TOKEN -or !$env:ORG -or !$env:PROJECT -or !$env:POLICY -or !$env:INNER -or !$env:SETUP -or !$env:WINDOWS_PUBLISHER) {
+            throw 'No signed build. SignPath approval and configuration required. See packaging/windows/SIGNING.md'
           }
           "publisher=$env:WINDOWS_PUBLISHER" >> $env:GITHUB_OUTPUT
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -107,40 +106,62 @@ jobs:
           name: intermediate-windows-${{ github.run_attempt }}
           path: packaging/windows
       - run: choco install nsis --yes --no-progress
-      - uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e # v3.1.1
+      - name: Stage inner for approval
+        id: inner
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          client-id: ${{ vars.AZURE_CLIENT_ID }}
-          tenant-id: ${{ vars.AZURE_TENANT_ID }}
-          allow-no-subscriptions: true
-      - name: Sign launcher and uninstaller
-        uses: azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2.0.0
+          name: unsigned-inner-${{ github.run_attempt }}
+          path: |
+            packaging/windows/payload/PixlBox.exe
+            packaging/windows/Uninstall.exe
+          retention-days: 1
+          if-no-files-found: error
+      - name: Request SignPath approval for inner
+        uses: signpath/github-action-submit-signing-request@f6fab66967157cd0cb21458b70a4dcf0d0c273eb # v3
         with:
-          endpoint: ${{ vars.SIGNING_ENDPOINT }}
-          signing-account-name: ${{ vars.SIGNING_ACCOUNT }}
-          certificate-profile-name: ${{ vars.SIGNING_PROFILE }}
-          files: |
-            ${{ github.workspace }}\packaging\windows\payload\PixlBox.exe
-            ${{ github.workspace }}\packaging\windows\Uninstall.exe
-          file-digest: SHA256
-          timestamp-rfc3161: http://timestamp.acs.microsoft.com
-          timestamp-digest: SHA256
-          cache-dependencies: false
-      - name: Verify the inner files and build the installer
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT }}
+          signing-policy-slug: ${{ vars.SIGNPATH_POLICY }}
+          artifact-configuration-slug: ${{ vars.SIGNPATH_INNER_CONFIG }}
+          github-artifact-id: ${{ steps.inner.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: ${{ runner.temp }}\signed-inner
+      - name: Verify the approved files and build the installer
         run: |
-          ./packaging/windows/verify.ps1 -Paths @('packaging/windows/payload/PixlBox.exe','packaging/windows/Uninstall.exe')
+          foreach ($component in 'payload\PixlBox.exe','Uninstall.exe') {
+            $source="$env:RUNNER_TEMP\signed-inner\$component"
+            ./packaging/windows/verify.ps1 -Paths $source
+            Copy-Item -LiteralPath $source -Destination "packaging/windows/$component" -Force
+          }
           ./packaging/windows/assemble.ps1
-      - name: Sign final installer
-        uses: azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2.0.0
+      - name: Stage setup for approval
+        id: setup
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          endpoint: ${{ vars.SIGNING_ENDPOINT }}
-          signing-account-name: ${{ vars.SIGNING_ACCOUNT }}
-          certificate-profile-name: ${{ vars.SIGNING_PROFILE }}
-          files: ${{ github.workspace }}\packaging\windows\PixlBox-Community-${{ needs.prepare.outputs.version }}-Setup-x64.exe
-          file-digest: SHA256
-          timestamp-rfc3161: http://timestamp.acs.microsoft.com
-          timestamp-digest: SHA256
-          cache-dependencies: false
-      - run: ./packaging/windows/verify.ps1 -Paths 'packaging/windows/PixlBox-Community-${{ needs.prepare.outputs.version }}-Setup-x64.exe'
+          name: unsigned-setup-${{ github.run_attempt }}
+          path: packaging/windows/PixlBox-Community-${{ needs.prepare.outputs.version }}-Setup-x64.exe
+          retention-days: 1
+          if-no-files-found: error
+      - name: Request SignPath approval for setup
+        uses: signpath/github-action-submit-signing-request@f6fab66967157cd0cb21458b70a4dcf0d0c273eb # v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT }}
+          signing-policy-slug: ${{ vars.SIGNPATH_POLICY }}
+          artifact-configuration-slug: ${{ vars.SIGNPATH_SETUP_CONFIG }}
+          github-artifact-id: ${{ steps.setup.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: ${{ runner.temp }}\signed-setup
+      - name: Verify approved installer
+        run: |
+          $file="PixlBox-Community-${{ needs.prepare.outputs.version }}-Setup-x64.exe"
+          $source="$env:RUNNER_TEMP\signed-setup\$file"
+          ./packaging/windows/verify.ps1 -Paths $source
+          Copy-Item -LiteralPath $source -Destination "packaging/windows/$file" -Force
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: candidate-windows-${{ github.run_attempt }}

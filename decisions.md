@@ -47,3 +47,11 @@
 **Why** — Reduce setup for people scanning family prints while keeping archives local. Store data outside the installation and image.
 
 **Alternatives considered** — Requiring Node or a Docker build, a Windows service and a shared network instance. Keep a single trusted computer as the security boundary.
+
+## 2026-12-31 | Foundation signing
+
+**What** — Prepare GitHub-hosted builds for SignPath Foundation review, with separate approvals for the inner executables and completed installer. Keep the existing release labeled unsigned.
+
+**Why** — A manual review preserves the connection between source, release and signature while allowing the open-source project to seek free signing.
+
+**Alternatives considered** — Paid signing is on hold. No automatic fallback to another provider or unsigned public release.
