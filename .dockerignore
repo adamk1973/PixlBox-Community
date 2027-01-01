@@ -3,6 +3,9 @@
 !package-lock.json
 !server.js
 !backup.js
+!backup-service.js
+!phone-service.js
+!phone/
 !index.html
 !public/
 !src/

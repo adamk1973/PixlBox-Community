@@ -1,0 +1,96 @@
+.compare-trigger {
+  width: 100%;
+  gap: 12px;
+  padding: 7px 12px;
+  justify-content: start;
+  color: var(--violet);
+}
+.compare-trigger > svg:last-child {
+  margin-left: auto;
+}
+.color-samples {
+  display: flex;
+  gap: 3px;
+}
+.color-samples img {
+  width: 48px;
+  height: 38px;
+  object-fit: cover;
+  border-radius: 4px;
+}
+.compare-dialog {
+  width: min(94vw, 1180px);
+  max-width: 96vw;
+  max-height: 94dvh;
+  padding: clamp(14px, 2.5vw, 32px);
+  overscroll-behavior: contain;
+}
+.compare-dialog[open] {
+  display: grid;
+  gap: 16px;
+}
+.compare-header,
+.compare-actions {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.compare-header {
+  justify-content: space-between;
+}
+.compare-header h2 {
+  font-size: clamp(26px, 3vw, 38px);
+  max-width: none;
+}
+.compare-header button {
+  padding-inline: 12px;
+}
+.compare-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.compare-pair figure {
+  margin: 0;
+}
+.compare-pair figcaption {
+  margin-bottom: 7px;
+  font-weight: 600;
+}
+.compare-pair img {
+  display: block;
+  width: 100%;
+  height: clamp(140px, 49dvh, 560px);
+  object-fit: contain;
+  background: #0b0b0e;
+  border-radius: 10px;
+}
+.compare-dialog p:not([role="alert"]) {
+  color: var(--muted);
+}
+.compare-actions {
+  justify-content: end;
+  flex-wrap: wrap-reverse;
+}
+@media (max-width: 640px) {
+  .compare-pair {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+  .compare-pair img {
+    height: clamp(140px, 50dvh - 180px, 300px);
+  }
+  .compare-actions > * {
+    flex: auto;
+    padding-inline: 12px;
+  }
+}
+@media (max-width: 360px) {
+  .compare-trigger {
+    gap: 7px;
+    padding-inline: 8px;
+  }
+  .color-samples img {
+    width: 38px;
+  }
+}

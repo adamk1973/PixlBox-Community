@@ -12,6 +12,14 @@ The local edition has no usage analytics and does not sync with PixlBox Cloud. I
 
 Optional transcription sends a preview of the back of a print to your chosen provider. With OpenAI, see [API data controls](https://platform.openai.com/docs/guides/your-data). For Ollama, see [local and cloud processing](https://docs.ollama.com/faq). Using a cloud model can send data off your computer. You can leave both providers disabled. Uninstalling the Windows app keeps your archive in your user profile.
 
+## Phone scanning
+
+The archive stays on loopback. Only **Show QR code** starts a separate, temporary receiver on the chosen private IPv4 address. It serves the phone scanner and accepts one paired phone for uploads. It has no access to the archive database, backups, transcription services or API keys. Pending images are held in memory until saved, skipped or the session closes. The QR link is private. Keep it out of screenshots. The phone keeps short-lived pairing material in the current tab’s session storage.
+
+The browser encrypts the photo pair with ChaCha20-Poly1305 using a random key from the QR fragment. That key is not sent in HTTP requests. The scanner page itself loads over local HTTP without server authentication. Anyone able to actively change network traffic could replace the page or interfere with status messages. Use only a trusted private home network. Check the saved print on the PC before deleting any source files. Do not open the archive port, disable a firewall, use public Wi-Fi, or forward the receiver through a router. **Finish session** closes the listener. An unpaired code expires in ten minutes, a paired session in one hour and an abandoned desktop session after two minutes without a heartbeat.
+
+Only restore a backup you trust. Restoring replaces the archive after a review and creates a local safety copy, including private data. Protect that copy as carefully as the live archive.
+
 ## Report a problem
 
 For a potential security issue, email info@k2aisolutionsllc.com with the affected version, operating system, setup method, impact and steps using synthetic data. Avoid posting sensitive details on the public issue tracker. Never include API keys, private photos, database files, face measurements or identifiable family information.

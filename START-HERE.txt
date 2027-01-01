@@ -18,7 +18,13 @@ The source-code download requires a build. See README.md for details.
 The archive is saved in data/pixlbox.sqlite under the folder you start
 from. Keep that folder private and back it up before upgrading. The
 database is unencrypted. Keep your original photographs separately.
-Never expose the service to a network. This alpha has no login.
+Keep the archive on this computer. This alpha has no login.
+
+For a stack of photos, choose Import, then Review one at a time.
+To pair a phone, use Scan with phone on trusted home Wi-Fi only.
+The temporary receiver encrypts uploads but serves its page over HTTP.
+Choose Finish session to close it. The archive stays on this computer.
+Use Backups to save a copy on a separate private drive.
 
 To make a verified backup, specify a separate private destination
 

@@ -2,6 +2,8 @@ import React, { useState, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
   Plus,
+  Smartphone,
+  CalendarDays,
   FolderInput,
   Trash2,
   HardDrive,
@@ -17,19 +19,17 @@ import {
 } from "lucide-react";
 import "@fontsource-variable/dm-sans/wght.css";
 import "@fontsource/dm-serif-text/latin-400.css";
-import {
-  detectPrint,
-  renderScan,
-  scaled,
-  toJpeg,
-  fullFrame,
-} from "./imaging.js";
+import { renderScan, scaled, toJpeg, fullFrame } from "./imaging.js";
 import { useAsyncAction } from "./useAsyncAction.js";
-import { openImage, api } from "./client.js";
+import { preparePrint, openImage, api } from "./client.js";
 import { Import, Export } from "./Transfer.jsx";
 import { People } from "./People.jsx";
 import { PrintPreview } from "./PrintPreview.jsx";
 import "./style.css";
+import { ScanSession } from "./ScanSession.jsx";
+import { Timeline } from "./Timeline.jsx";
+import { Restoration } from "./Restoration.jsx";
+import { Backup } from "./Backup.jsx";
 
 const filePath = (p, kind) => "/api/prints/" + p.id + "/" + kind;
 function usePreview(blob) {
@@ -72,14 +72,15 @@ function Picker({ children, onFile, primary = false, disabled }) {
   );
 }
 
-function Editor({ print, ai, ollama, close, saved, moved }) {
+function Editor({ print, ai, ollama, close, saved, moved, session }) {
   const [faces, setFaces] = useState(null);
   const [namesEdited, setNamesEdited] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const [title, setTitle] = useState(print.title);
   const [taken, setTaken] = useState(print.taken || "");
   const [notes, setNotes] = useState(print.notes || "");
-  const [back, setBack] = useState(null);
+  const [back, setBack] = useState(print.receivedBack || null);
+  const [carry, setCarry] = useState(!!session?.sharedDate);
   const [side, setSide] = useState("front");
   const [crop, setCrop] = useState(false);
   const [turns, setTurns] = useState(0);
@@ -107,7 +108,7 @@ function Editor({ print, ai, ollama, close, saved, moved }) {
     notes !== (print.notes || "")
   );
   function leave() {
-    if (dirty) discard.current.showModal();
+    if (dirty || session) discard.current.showModal();
     else close();
   }
   useEffect(() => {
@@ -150,6 +151,7 @@ function Editor({ print, ai, ollama, close, saved, moved }) {
         : filePath(print, "scan");
   function save(e) {
     e.preventDefault();
+    const alternate = e.nativeEvent.submitter?.value === "alternate";
     setWorking("save");
     run(async () => {
       if (!title.trim()) throw new Error("Give the print a title.");
@@ -186,7 +188,8 @@ function Editor({ print, ai, ollama, close, saved, moved }) {
           ),
         );
       if (back) data.set("back", back);
-      saved(await api("prints", data));
+      if (print.transfer) data.set("phoneTransfer", print.transfer);
+      saved(await api("prints", data), alternate, carry);
     });
   }
   function readWriting(provider) {
@@ -217,10 +220,10 @@ function Editor({ print, ai, ollama, close, saved, moved }) {
             disabled={busy}
             onClick={leave}
           >
-            <ArrowLeft /> Archive
+            <ArrowLeft /> {session ? "Skip print" : "Archive"}
           </button>
           <h1 ref={h} tabIndex="-1">
-            {isNew ? "Add a print" : "Print details"}
+            {session ? "Review print" : isNew ? "Add a print" : "Print details"}
           </h1>
           <button
             type="submit"
@@ -229,15 +232,19 @@ function Editor({ print, ai, ollama, close, saved, moved }) {
           >
             {busy && working === "save"
               ? "Saving…"
-              : isNew
-                ? "Save print"
-                : "Save changes"}
+              : session
+                ? "Save & next"
+                : isNew
+                  ? "Save print"
+                  : "Save changes"}
           </button>
         </div>
         {error && <p role="alert">{error}</p>}
       </div>
       <dialog className="discard" ref={discard} aria-labelledby="discard-title">
-        <h2 id="discard-title">Discard your changes?</h2>
+        <h2 id="discard-title">
+          {session ? "Skip this print?" : "Discard your changes?"}
+        </h2>
         <p>
           {isNew
             ? "This print has not been saved."
@@ -252,10 +259,18 @@ function Editor({ print, ai, ollama, close, saved, moved }) {
             Keep editing
           </button>
           <button type="button" onClick={close}>
-            Discard changes
+            {session ? "Skip without saving" : "Discard changes"}
           </button>
         </div>
       </dialog>
+      {session && (
+        <p className="session-progress" role="status">
+          {session.count} saved locally ·{" "}
+          {session.phone
+            ? "From your phone"
+            : session.remaining + " left to review"}
+        </p>
+      )}
       <div className="workspace">
         <section className="viewer" aria-label="Photo preview">
           <fieldset
@@ -344,6 +359,14 @@ function Editor({ print, ai, ollama, close, saved, moved }) {
               </>
             )}
           </div>
+          {side === "front" && (
+            <Restoration
+              print={print}
+              edit={edit}
+              onTreatment={setEnhance}
+              disabled={busy}
+            />
+          )}
         </section>
         <fieldset disabled={busy}>
           <label>
@@ -364,6 +387,16 @@ function Editor({ print, ai, ollama, close, saved, moved }) {
               onChange={(e) => setTaken(e.target.value)}
             />
           </label>
+          {session && (
+            <label className="carry">
+              <input
+                type="checkbox"
+                checked={carry}
+                onChange={(e) => setCarry(e.target.checked)}
+              />
+              Use this date for the next print
+            </label>
+          )}
           <label>
             Notes
             <textarea
@@ -434,7 +467,16 @@ function Editor({ print, ai, ollama, close, saved, moved }) {
           {notes.length > 8000 && (
             <p role="alert">Shorten your notes to 8,000 characters.</p>
           )}
-          {isNew && (
+          {isNew && !session?.phone && (
+            <button
+              type="submit"
+              value="alternate"
+              disabled={busy || notes.length > 8000 || !preview}
+            >
+              {session ? "Save & finish" : "Save & add next"} <ArrowRight />
+            </button>
+          )}
+          {isNew && !session && (
             <button className="plain cancel" type="button" onClick={leave}>
               Cancel
             </button>
@@ -488,6 +530,8 @@ function Editor({ print, ai, ollama, close, saved, moved }) {
 }
 
 function App() {
+  const [session, setSession] = useState(null);
+  const [timeline, setTimeline] = useState(null);
   const [importing, setImporting] = useState(false),
     [trash, setTrash] = useState(false);
   const moved = (p) => {
@@ -499,6 +543,7 @@ function App() {
     clearFilters();
     setMessage(p.removed ? "Moved to Trash." : "Print restored.");
     setTrash(false);
+    setTimeline(null);
   };
   const [filter, setFilter] = useState("all");
   const [sort, setSort] = useState("recent");
@@ -512,23 +557,15 @@ function App() {
     load();
   }, []);
   function add(getFile, name, date) {
-    run(async () => {
-      const file = await getFile();
-      const bitmap = await openImage(file);
-      try {
-        const small = scaled(bitmap, 1400);
-        setPrint({
-          id: crypto.randomUUID(),
-          file,
-          small,
-          corners: detectPrint(small),
-          title: name || file.name.replace(/\.[^.]+$/, "").slice(0, 160),
-          taken: date,
-        });
-      } finally {
-        bitmap.close();
-      }
-    });
+    run(async () => setPrint(await preparePrint(await getFile(), name, date)));
+  }
+  function record(p) {
+    setCatalog((current) => ({ ...current, prints: [p, ...current.prints] }));
+  }
+  function start(mode, count = 0) {
+    clearFilters();
+    setMessage("");
+    setSession({ mode, count });
   }
   const active = catalog?.prints.filter((p) => !p.removed) || [];
   const removed = catalog?.prints.filter((p) => p.removed) || [];
@@ -572,11 +609,30 @@ function App() {
           <small>
             <HardDrive /> Local archive
           </small>
+          {catalog && !session && !print && !importing && !timeline && (
+            <Backup disabled={busy} />
+          )}
         </div>
       </header>
       <main className="wrap">
-        {importing ? (
+        {session ? (
+          <ScanSession
+            initial={session}
+            Editor={Editor}
+            catalog={catalog}
+            saved={record}
+            close={(count) => {
+              setSession(null);
+              setMessage(count ? count + " saved locally." : "");
+              window.scrollTo(0, 0);
+            }}
+          />
+        ) : importing ? (
           <Import
+            startBatch={() => {
+              setImporting(false);
+              start("files");
+            }}
             close={() => {
               setImporting(false);
               setCatalog(null);
@@ -592,7 +648,7 @@ function App() {
             ollama={catalog.ollama}
             moved={moved}
             close={exit}
-            saved={(p) => {
+            saved={(p, next) => {
               setCatalog({
                 ...catalog,
                 prints: print.file
@@ -601,7 +657,24 @@ function App() {
               });
               exit();
               if (print.file) clearFilters();
-              setMessage("Saved “" + p.title + "” locally.");
+              if (next) start("files", 1);
+              else setMessage("Saved “" + p.title + "” locally.");
+            }}
+          />
+        ) : timeline ? (
+          <Timeline
+            prints={active}
+            filters={timeline}
+            onChange={setTimeline}
+            message={message}
+            open={(p) => {
+              setPrint(p);
+              setMessage("");
+            }}
+            close={() => {
+              setTimeline(null);
+              setMessage("");
+              window.scrollTo(0, 0);
             }}
           />
         ) : (
@@ -617,6 +690,18 @@ function App() {
                 <div className="heading">
                   <h1>{trash ? "Trash" : "Print archive"}</h1>
                   <div className="controls">
+                    {!trash && !!active.length && (
+                      <button
+                        disabled={busy}
+                        onClick={() => {
+                          setMessage("");
+                          setTimeline({});
+                        }}
+                      >
+                        <CalendarDays />
+                        Timeline
+                      </button>
+                    )}
                     {!!removed.length && (
                       <button
                         disabled={busy}
@@ -645,6 +730,12 @@ function App() {
                         onClick={() => setImporting(true)}
                       >
                         <FolderInput /> Import
+                      </button>
+                    )}
+                    {!trash && (
+                      <button disabled={busy} onClick={() => start("phone")}>
+                        <Smartphone />
+                        Scan with phone
                       </button>
                     )}
                     {!trash && !!active.length && (

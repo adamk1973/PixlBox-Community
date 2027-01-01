@@ -1,4 +1,4 @@
-import { checkPhotoFile, decode } from "./imaging.js";
+import { checkPhotoFile, decode, detectPrint, scaled } from "./imaging.js";
 export async function api(path, body) {
   const response = await fetch(
     "/api/" + path,
@@ -22,4 +22,20 @@ export async function openImage(file) {
     throw new Error("Choose a photograph up to 64 megapixels.");
   }
   return bitmap;
+}
+export async function preparePrint(file, name, date) {
+  const bitmap = await openImage(file);
+  try {
+    const small = scaled(bitmap, 1400);
+    return {
+      id: crypto.randomUUID(),
+      file,
+      small,
+      corners: detectPrint(small),
+      title: name || file.name.replace(/\.[^.]+$/, "").slice(0, 160),
+      taken: date,
+    };
+  } finally {
+    bitmap.close();
+  }
 }

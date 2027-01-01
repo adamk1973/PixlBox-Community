@@ -71,3 +71,11 @@
 **Why** — Phone tests showed key actions below the first screen. Returning to the archive could silently lose a draft. Users need to read small writing and find prints without dates or backs.
 
 **Alternatives considered** — Reviewed Interior Loading Button and Segmented Control. Native controls fit the current React and CSS setup, preserve reduced motion and avoid another runtime. No new upstream code copied. Avoid autosaving incomplete changes to the archive.
+
+## 2026-12-31 | Scan sessions, restoration, timeline and backup
+
+**What** — Add a separate, temporary phone receiver to local Windows and Node builds. Keep each print in review until saved or skipped. Offer the same review queue for local files. Preview colors without changing originals, place uncertain dates in their own groups, and require validation and an automatic recovery copy for restore.
+
+**Why** — Keep a stack moving while preserving each print’s back and keeping the family archive private. Avoid silent changes to originals or accidental replacement of an archive.
+
+**Alternatives considered** — Exposing the full archive, automatic saving, a cloud relay and automatic overwrites would compromise privacy or review. Use trusted home Wi-Fi with an explicit local HTTP warning. The phone, session and backup controls reuse the existing Interior-derived hook in src/useAsyncAction.js (MIT, revision b6b272307464ba79db7183cee0515846d7eb1f9c, public/INTERIOR-LICENSE.txt). Keep the existing React styles, native dialogs and real operation feedback. No additional Interior code or motion library.

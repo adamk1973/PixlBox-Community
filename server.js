@@ -1,3 +1,5 @@
+import { createBackupService } from "./backup-service.js";
+import { phoneService } from "./phone-service.js";
 import { createServer } from "node:http";
 import { DatabaseSync } from "node:sqlite";
 import { mkdirSync } from "node:fs";
@@ -188,6 +190,7 @@ export function archive({
   send = fetch,
   model = "",
   container = false,
+  phoneNetworks,
 }) {
   mkdirSync(directory, { recursive: true, mode: 0o700 });
   const db = new DatabaseSync(join(directory, "pixlbox.sqlite"));
@@ -210,7 +213,7 @@ export function archive({
     "CREATE UNIQUE INDEX IF NOT EXISTS bulk_original ON prints(importHash)",
   );
   const fields =
-    "id,title,taken,notes,version,removed,back IS NOT NULL AS hasBack, (SELECT group_concat(json_extract(value,'$.person'), ', ') FROM json_each(prints.faces)) as people";
+    "id,title,taken,notes,version,removed,back IS NOT NULL AS hasBack, (SELECT group_concat(json_extract(value,'$.person'), ', ') FROM json_each(prints.faces)) as people, (SELECT json_group_array(json_extract(value,'$.person')) FROM json_each(prints.faces)) as peopleJson";
   const lookup = db.prepare("SELECT " + fields + " FROM prints WHERE id=?");
   check(
     !model ||
@@ -218,6 +221,14 @@ export function archive({
     "Choose an installed local Ollama model.",
   );
 
+  const backups = createBackupService({ db, directory, imageType, namedFaces });
+  const phones = phoneService({
+    container,
+    body,
+    imageType,
+    check,
+    networks: phoneNetworks,
+  });
   const server = createServer(async (req, res) => {
     const json = (data, status = 200) => {
       res.writeHead(status, { "Content-Type": "application/json" });
@@ -248,6 +259,11 @@ export function archive({
           "Save from PixlBox.",
           403,
         );
+      const epoch = backups.epoch;
+      if (path === "/api/backup" || path.startsWith("/api/backup/"))
+        return await backups.handle({ req, res, path, json });
+      if (path.startsWith("/api/phone/"))
+        return await phones.handle({ req, res, path, json });
       if (path === "/api/people" && read) {
         return json(
           db
@@ -265,6 +281,7 @@ export function archive({
       );
       if (move && !read) {
         const version = Number((await body(req, 32)).toString());
+        backups.checkEpoch(epoch);
         const state = Number(move[2] === "trash");
         const result = db
           .prepare(
@@ -327,6 +344,7 @@ export function archive({
           "Check the title, date and notes.",
         );
         const back = form.has("back") ? await photo(form.get("back")) : null;
+        backups.checkEpoch(epoch);
         let change;
         if (form.has("version")) {
           change = db
@@ -347,6 +365,7 @@ export function archive({
           const original = await photo(form.get("original"));
           const scan = await photo(form.get("scan"), true);
           const thumb = await photo(form.get("thumb"), true);
+          backups.checkEpoch(epoch);
           const hash =
             form.get("bulk") === "1"
               ? createHash("sha256").update(original).digest("hex")
@@ -380,6 +399,8 @@ export function archive({
           "This print was saved elsewhere. Reload before editing it again.",
           409,
         );
+        if (!form.has("version"))
+          phones.finish(form.get("phoneTransfer"), "saved");
         return json(
           db.prepare("SELECT " + fields + " FROM prints WHERE id=?").get(id),
         );
@@ -434,7 +455,11 @@ export function archive({
       );
     }
   });
-  server.on("close", () => db.close());
+  server.on("close", () => {
+    phones.close();
+    backups.close();
+    db.close();
+  });
   return server;
 }
 

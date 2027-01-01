@@ -12,6 +12,8 @@ Keep the handwriting on the back of an old photograph with the picture on the fr
 
 ![Print archive showing the Import button and a stack of historical photos](preview.png)
 
+**New in the source build** — Scan with a phone on trusted home Wi-Fi, review a batch one print at a time, compare original and restored colors, browse a family timeline and download or restore an archive backup. The linked alpha.1 downloads predate these features. Use the [current source](#run-from-source) to try them.
+
 ## Choose an installation
 
 Use one installation per archive. Each option stores its own local database. Keep the original scans and a separate backup.
@@ -44,10 +46,10 @@ Use copies of prints while testing this alpha. PixlBox has no login. Keep it on 
 
 ## Run from source
 
-Download [the source ZIP](https://github.com/adamk1973/PixlBox-Community/archive/refs/tags/v0.1.0-alpha.1.zip) and extract it, or clone the release with Git.
+Download [the current source](https://github.com/adamk1973/PixlBox-Community/archive/refs/heads/main.zip) and extract it, or clone the main branch with Git.
 
 ```sh
-git clone --branch v0.1.0-alpha.1 --depth 1 https://github.com/adamk1973/PixlBox-Community.git
+git clone --branch main --depth 1 https://github.com/adamk1973/PixlBox-Community.git
 cd PixlBox-Community
 ```
 
@@ -81,6 +83,28 @@ Enter `http://127.0.0.1:4377` in your browser. Press Ctrl+C to stop. The default
 4. Save. Reopen the print to download its unmodified originals or the edited front as a JPEG. Search matches title, date and notes.
 
 Choose JPEG, PNG or WebP files up to 32 MiB and 64 megapixels each. A saved original or back cannot be replaced in this preview. Keep separate originals. Move unwanted prints to Trash from Print details. Both sides stay together. Select a print in Trash to restore it. Items there remain on disk until restored, with no automatic purge.
+
+## Scan with a phone
+
+Use the Windows or local Node source build on a trusted private home network. The container keeps its existing local-only port mapping and supports file review. The phone receiver is disabled in Docker.
+
+1. Connect your phone and PC to the same home network. On your computer select **Scan with phone**. Check the selected Wi-Fi or Ethernet adapter before choosing **Show QR code**.
+2. Scan the code with the phone’s camera and open the link. Keep the code private. It expires after ten minutes and pairs one phone tab.
+3. On your phone, photograph the front in even light or choose an existing photo. Add the back if needed. Use **Send to PC**. Keep both pages open.
+4. Review the print on the computer. Give it a title, check colors and optionally carry the date forward. Choose **Save & next**. Wait for the phone to confirm the save before starting another print. An interrupted transfer or skipped print is not a backup.
+5. Select **Finish session** on the computer. The upload receiver stops. A paired session lasts up to an hour and expires if the desktop page stops checking in for two minutes.
+
+If the phone cannot connect, check that both devices are on the same private network and can reach each other. Guest Wi-Fi, VPNs and local firewalls can prevent this. Do not disable security controls or forward a router port. Instead, transfer files to the PC and use **Import**. Camera behavior depends on the phone. For HEIC photos, choose JPEG in camera settings or convert a copy first. Phone pairing uses local HTTP to deliver the scanner page. See the [network limitations](SECURITY.md#phone-scanning) before use.
+
+## Review files continuously
+
+Choose **Import → Review one at a time**. Select one or more fronts. Use **Save & next** to advance, **Skip print** to leave one unsaved or **Save & finish** to leave early. Only carry the date forward when the next print shares it. From a single new print, **Save & add next** starts this same workflow. For a whole folder with paired filenames use the regular import instead.
+
+## Compare colors and explore the timeline
+
+On a new print choose **Compare colors** for a side-by-side preview. Restoration is calculated locally, respects crop and rotation and requires your choice before applying. Negative conversions use their own treatment. For saved prints, compare the original with a new restoration and download a separate JPEG. The saved scan stays unchanged.
+
+Choose **Timeline** in a populated archive. Filter by decade, year or a person whose name you have saved. A date such as “Summer 1968” belongs to 1968. A decade alone stays approximate. Prints without a date and those without a single clear decade remain available. Open a print to edit its details and return to the same filters.
 
 ## Import a folder or mounted NAS share
 
@@ -122,6 +146,10 @@ For OpenAI transcription only, set `PIXLBOX_OPENAI_API_KEY` in the server enviro
 With a back attached, **Send preview to OpenAI** submits a JPEG preview of that side, up to 1200 pixels on its longest edge, to the OpenAI Responses API using gpt-5.4-mini and store set to false. The image can contain sensitive family details. Provider terms and API charges apply. Read the suggestion, append it to notes if useful and correct mistakes before saving. Remove the key and restart to turn this off. Tests use a mock provider.
 
 ## Storage and backups
+
+From the archive choose **Backups → Download backup** for one checked SQLite copy with original files, backs, edited scans, notes, face data and Trash. Confirm the download completed and store the unencrypted file on a separate private drive. Allow space for temporary copies.
+
+To recover, close other archive tabs and finish any scan session. Choose **Backups → Choose backup** and select a trusted PixlBox .sqlite file. Review the counts, then confirm **Replace archive** only if you want to replace the entire current archive. A restore creates a dated safety copy in the data folder under `Restore points`. Choose that copy through the same dialog to undo a restore. Reopen a print and check both sides afterward.
 
 Only run this preview on a trusted machine. There is no account or login. Local users and programs with access to this service or its database can read photos and notes. Keep the default loopback port binding. Do not expose it through a public port, reverse proxy or shared network. The SQLite file is unencrypted. Use disk encryption and restrict access to your backups.
 

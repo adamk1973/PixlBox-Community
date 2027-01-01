@@ -41,3 +41,9 @@ The manual Microsoft Store package workflow builds a Windows desktop x64 MSIX. U
 The review branch keeps Save visible and puts the back picker by the photo. The editor protects changed drafts when returning to the archive. PrintPreview.jsx uses a native dialog with 1× to 4× zoom and scrollable details. Search supports print sides, missing dates and title order. The gallery uses two columns on small screens. No new dependencies or API calls.
 
 Tested with public samples in Windows Edge at 320×640, 390×844, 820×1024, 1024×680 and 1366×768. At 390×844 Save moved from y=1102 to y=85 and Add back from y=1038 to y=152. Run e2e/workspace.spec.js alongside the existing tests. Phone sizes are emulated. Physical devices, first-time users, Windows Store activation and backup recovery remain separate checks. Refresh Store images if this branch ships.
+
+## 2026-12-31 | Scan sessions and archive tools
+
+Use Scan with phone to pair one phone over trusted home Wi-Fi. Import also offers continuous review of local files. The phone only sends the selected sides of a print and waits for the PC to save or skip it. The archive itself stays on loopback. See SECURITY.md for local HTTP limitations. Rebuild both Vite entry points with npm run build.
+
+Restoration.jsx previews original and corrected colors locally. Timeline.jsx groups dates and confirmed names. Backup.jsx downloads a private SQLite copy and reviews restores before replacement. Test coverage includes decoding the real QR in a second browser context, retries, paired originals, date carryover, local file batches, color comparison, navigation, backup corruption and recovery. A physical camera, home router, firewall and installed Store launch still need a device check. Current alpha downloads predate these changes.

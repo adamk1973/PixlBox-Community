@@ -1,0 +1,43 @@
+.backup-dialog {
+  width: min(94vw, 490px);
+  max-height: 92dvh;
+  overflow-wrap: anywhere;
+  padding: clamp(18px, 4vw, 28px);
+}
+.backup-dialog[open] {
+  display: grid;
+  gap: 18px;
+}
+.backup-dialog h2 {
+  font-size: clamp(27px, 4vw, 34px);
+  max-width: none;
+  outline: none;
+}
+.backup-top,
+.backup-buttons {
+  display: flex;
+  gap: 10px;
+  justify-content: space-between;
+  align-items: center;
+}
+.backup-top button {
+  padding: 0;
+  min-width: 46px;
+}
+.backup-buttons {
+  flex-wrap: wrap;
+}
+.backup-buttons button {
+  flex: auto;
+  min-height: 50px;
+}
+.backup-rule {
+  border-top: 1px solid var(--line);
+  padding-top: 18px;
+}
+.backup-dialog p {
+  margin: 0;
+}
+.backup-dialog [role="status"] {
+  color: var(--ink);
+}

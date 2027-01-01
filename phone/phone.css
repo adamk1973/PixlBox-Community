@@ -1,0 +1,70 @@
+.handset {
+  width: min(90%, 480px);
+  margin: auto;
+  padding: 20px 0 36px;
+}
+.phone-brand,
+.phone-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.phone-brand {
+  margin-bottom: 32px;
+}
+.phone-brand img {
+  width: 120px;
+}
+.handset p {
+  margin: 14px 0 22px;
+}
+.side {
+  border-top: 1px solid var(--line);
+  padding-block: 14px 24px;
+  gap: 10px;
+}
+.side legend {
+  padding: 0 12px 0 0;
+  font-weight: 700;
+  font-size: 19px;
+}
+.side img {
+  width: 100%;
+  height: 26svh;
+  object-fit: contain;
+  background: #0b0b0e;
+  border-radius: 14px;
+}
+.phone-actions button {
+  padding: 10px;
+  gap: 7px;
+  flex: auto;
+  min-height: 52px;
+}
+.send {
+  padding-bottom: max(14px, env(safe-area-inset-bottom));
+}
+.handset:has(.side + .side img) .side {
+  padding-block: 6px 14px;
+}
+.handset:has(.side + .side img) .side img {
+  height: clamp(120px, 18svh, 220px);
+}
+.handset:has(.side + .side img) .phone-brand {
+  margin-bottom: 12px;
+}
+.handset:has(.side + .side img) h1 + p:not(.saved),
+.handset:has(.side + .side img) .saved + p {
+  display: none;
+}
+.send button {
+  width: 100%;
+  font-size: 18px;
+}
+.handset .saved {
+  margin-top: 14px;
+}
+.handset > small {
+  margin-top: 18px;
+}

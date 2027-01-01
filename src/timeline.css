@@ -1,0 +1,110 @@
+.timeline h1 {
+  margin: 6px 0 24px;
+}
+.timeline-filters {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1.5fr auto;
+  align-items: end;
+  gap: 18px;
+}
+.timeline-filters select {
+  min-width: 0;
+  width: 100%;
+  text-overflow: ellipsis;
+}
+.timeline-filters :disabled {
+  cursor: default;
+}
+.timeline-filters button {
+  padding-inline: 8px;
+}
+.timeline-help,
+.timeline-count {
+  color: var(--muted);
+  margin-top: 10px;
+}
+.timeline-count {
+  margin-top: 20px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.timeline-period {
+  display: grid;
+  grid-template-columns: minmax(140px, 15%) minmax(0, 1fr);
+  gap: 24px;
+  position: relative;
+  padding: 32px 0 8px 32px;
+  margin-left: 8px;
+}
+.timeline-period::before,
+.timeline-label::after {
+  content: "";
+  position: absolute;
+}
+.timeline-period::before {
+  background: var(--line);
+  width: 2px;
+  left: 0;
+  top: 0;
+  bottom: 0;
+}
+.timeline-period:first-of-type::before {
+  top: 52px;
+}
+.timeline-period:last-of-type::before {
+  bottom: auto;
+  height: 52px;
+}
+.timeline-period:only-of-type::before {
+  display: none;
+}
+.timeline-label::after {
+  width: 14px;
+  height: 14px;
+  top: 45px;
+  left: -6px;
+  border-radius: 50%;
+  background: var(--violet);
+  box-shadow: 0 0 0 5px #15141a;
+}
+.timeline h2 {
+  color: var(--violet);
+  font-size: 36px;
+  line-height: 40px;
+}
+.timeline-label small {
+  margin-top: 6px;
+}
+.timeline .grid {
+  margin: 0;
+}
+.timeline .grid button {
+  align-content: start;
+}
+@media (max-width: 810px) {
+  .timeline-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .timeline-filters select {
+    padding-inline: 10px;
+  }
+  .timeline-period {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+    padding-left: 16px;
+  }
+  .timeline-label {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .timeline h2 {
+    font-size: 30px;
+  }
+}
+@media (max-width: 360px) {
+  .timeline .grid {
+    grid-template-columns: 100%;
+  }
+}

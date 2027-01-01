@@ -1,0 +1,134 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import { once } from "node:events";
+import { randomBytes } from "node:crypto";
+import { chacha20poly1305 } from "@noble/ciphers/chacha.js";
+import { phoneService } from "../phone-service.js";
+
+// Run only on loopback. Both clocks are under test control.
+async function harness(t, container = false) {
+  let time = 0;
+  const service = phoneService({
+    networks: () => [{ name: "test", address: "127.0.0.1" }],
+    container,
+    now: () => time,
+    body: async (req, limit) => {
+      const bytes = Buffer.from(await new Response(req).arrayBuffer());
+      assert.ok(bytes.length <= limit);
+      return bytes;
+    },
+    check: (valid, message, status = 400) => {
+      if (!valid) throw Object.assign(new Error(message), { status });
+    },
+    imageType: (bytes) => {
+      assert.equal(bytes[0], 255);
+      return "image/jpeg";
+    },
+  });
+  const desktop = createServer(async (req, res) => {
+    try {
+      await service.handle({
+        req,
+        res,
+        path: req.url,
+        json: (v) => res.end(JSON.stringify(v)),
+      });
+    } catch (error) {
+      res.writeHead(error.status || 500).end();
+    }
+  }).listen(0, "127.0.0.1");
+  await once(desktop, "listening");
+  t.after(() => {
+    service.close();
+    desktop.close();
+    desktop.closeAllConnections();
+  });
+  const pc = (op, body) =>
+    fetch("http://127.0.0.1:" + desktop.address().port + "/api/phone/" + op, {
+      method: body ? "POST" : "GET",
+      body,
+    });
+  return {
+    pc,
+    tick: (ms) => {
+      time += ms;
+    },
+  };
+}
+
+test("phone connections are off until explicitly started on a listed interface", async (t) => {
+  const { pc } = await harness(t);
+  assert.equal((await pc("start", "0.0.0.0")).status, 400);
+  assert.equal((await pc("state", "unknown")).status, 410);
+  const docker = await harness(t, true);
+  assert.deepEqual((await (await docker.pc("networks")).json()).networks, []);
+  assert.equal((await docker.pc("start", "127.0.0.1")).status, 400);
+});
+
+test("only a paired phone can deliver an authenticated pair, once, while the desktop stays open", async (t) => {
+  const { pc, tick } = await harness(t);
+  const { owner, url } = await (await pc("start", "127.0.0.1")).json();
+  assert.equal((await pc("start", "127.0.0.1")).status, 409);
+  const { origin, hash } = new URL(url);
+  const [token, key] = hash.slice(1).split(".");
+  const device = randomBytes(16).toString("hex");
+  const id = randomBytes(12);
+  const headers = {
+    origin,
+    "x-pair": token,
+    "x-device": device,
+    "x-transfer": id.toString("hex"),
+  };
+  const post = (path, extra = {}, body) =>
+    fetch(origin + "/" + path, {
+      method: "POST",
+      headers: { ...headers, ...extra },
+      body,
+    });
+  assert.equal((await post("join", { "x-pair": "wrong" })).status, 403);
+  assert.equal(
+    (await post("join", { origin: "http://example.invalid" })).status,
+    403,
+  );
+  assert.equal((await post("join")).status, 200);
+  assert.equal(
+    (await post("join", { "x-device": "a".repeat(32) })).status,
+    403,
+  );
+  assert.equal((await pc("state", token)).status, 410);
+  assert.equal((await post("send", {}, randomBytes(60))).status, 400);
+  const payload = Buffer.from([0, 0, 0, 3, 255, 216, 255, 255, 216, 255]);
+  const sealed = chacha20poly1305(Buffer.from(key, "hex"), id).encrypt(payload);
+  assert.equal((await post("send", {}, sealed)).status, 200);
+  const { pending } = await (await pc("state", owner)).json();
+  assert.equal(pending, id.toString("hex"));
+  assert.deepEqual(
+    Buffer.from(await (await pc("receive/" + pending, owner)).arrayBuffer()),
+    payload,
+  );
+  assert.equal(
+    (await post("send", { "x-transfer": "f".repeat(24) }, sealed)).status,
+    409,
+  );
+  assert.equal((await pc("skip/" + pending, owner)).status, 200);
+  assert.equal(
+    (await (await post("send", {}, sealed)).json()).state,
+    "skipped",
+  );
+  assert.equal((await (await pc("state", owner)).json()).pending, undefined);
+  tick(121000);
+  assert.equal((await pc("state", owner)).status, 410);
+  await assert.rejects(fetch(origin));
+});
+
+test("an unused pairing code expires even when the PC keeps checking", async (t) => {
+  const { pc, tick } = await harness(t);
+  const { owner } = await (await pc("start", "127.0.0.1")).json();
+  for (let n = 0; n < 9; n++) {
+    tick(60000);
+    assert.equal((await pc("state", owner)).status, 200);
+  }
+  tick(60000);
+  assert.equal((await pc("state", owner)).status, 410);
+});

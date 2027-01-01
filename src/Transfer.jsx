@@ -1,11 +1,17 @@
 import React, { useState, useRef } from "react";
-import { FolderInput, FolderOutput, ArrowLeft, Files } from "lucide-react";
+import {
+  FolderInput,
+  FolderOutput,
+  ArrowLeft,
+  ArrowRight,
+  Files,
+} from "lucide-react";
 import { renderScan, fullFrame } from "./imaging.js";
 import { planImport, exportPrints } from "./transfer.js";
 import { useAsyncAction } from "./useAsyncAction.js";
 import { api, openImage } from "./client.js";
 
-export function Import({ close }) {
+export function Import({ close, startBatch }) {
   const folder = useRef(),
     multiple = useRef(),
     stop = useRef(false);
@@ -113,6 +119,11 @@ export function Import({ close }) {
         </button>
       </div>
       <small>JPEG, PNG or WebP · 32 MiB per side</small>
+      {!plan && (
+        <button disabled={busy} onClick={startBatch}>
+          Review one at a time <ArrowRight />
+        </button>
+      )}
       <section className="transfer-box">
         {plan ? (
           <>
