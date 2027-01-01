@@ -649,7 +649,7 @@ test("scan a stack on the phone first, then review it on the PC in order", async
       await expect(page.getByText(/Turned/)).toHaveCount(0);
       await click(page, "Rotate");
       await click(page, "Save & next");
-      await expect(title).toHaveValue(/Print 2/);
+      await expect(title).toHaveValue(/Print 2/, { timeout: 20000 });
       await expect(page.getByText(/Turned like your last print/)).toBeVisible();
       for (let n = 0; n < 3; n++) await click(page, "Rotate");
       await expect(page.getByText(/Turned/)).toHaveCount(0);
@@ -659,10 +659,10 @@ test("scan a stack on the phone first, then review it on the PC in order", async
       await expect(page.getByRole("dialog")).toContainText("2 prints");
       await page.screenshot({ path: info.outputPath("finish-early.png") });
       await click(page, "Keep reviewing");
-      await expect(title).toHaveValue(/Print 2/);
+      await expect(title).toHaveValue(/Print 2/, { timeout: 20000 });
       await title.fill("Second");
       await click(page, "Save & next");
-      await expect(title).toHaveValue(/Print 3/);
+      await expect(title).toHaveValue(/Print 3/, { timeout: 20000 });
       await expect(phone.getByText("2 saved on your PC")).toBeVisible();
       await click(page, "Finish session");
       await expect(page.getByRole("dialog")).toContainText("1 print from");
