@@ -69,3 +69,5 @@ Delete replaces Skip print at the left of Review print. Enhance beside Save & ne
 ## 2026-12-31 | Automatic presets first
 
 Enhance opens on Automatic. All five presets are visible choices. Phone arrivals start with Light enhance and PC files start with Natural as before. Manual shows the active starting preset and seven sliders. Changing presets retains manual values and shows an adjustment notice. Reset sliders removes only the manual changes. The preview, comparisons and saves still use the existing local processing. See src/Enhance.jsx, src/enhance.css and e2e/restoration.spec.js.
+
+Review generates only the displayed JPEG from the shared developScan pipeline. Archive thumbnails and duplicate checks wait for Save. The paired test verifies the selected preset, the slider value and the brightness of both the review image and the saved copy on a uniform sample, with the original bytes intact.

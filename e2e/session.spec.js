@@ -497,9 +497,21 @@ test("phone crops a print on a table, reports missed edges and saves adjusted co
       await title.fill("Manual");
       await click(page, "Enhance");
       await click(page, "Manual");
-      await page.getByRole("slider", { name: "Brightness" }).press("End");
+      const brightness = page.getByRole("slider", { name: "Brightness" });
+      await brightness.press("End");
+      await expect(brightness).toHaveValue("100");
       await click(page, "Done");
-      await expect(page.getByText(/Custom adjustments/)).toBeVisible();
+      await expect(
+        page.getByText(/Light enhancement applied.*Custom adjustments/),
+      ).toBeVisible({
+        timeout: 15000,
+      });
+      const previewRed = await previews.evaluate(async (image) => {
+        await image.decode();
+        const ctx = document.createElement("canvas").getContext("2d");
+        ctx.drawImage(image, 0, 0, 1, 1);
+        return ctx.getImageData(0, 0, 1, 1).data[0];
+      });
       await click(page, "Save & next");
       await expect(phone.getByText("2 saved on your PC")).toBeVisible({
         timeout: 10000,
@@ -535,6 +547,7 @@ test("phone crops a print on a table, reports missed edges and saves adjusted co
           }, path + "/scan");
           expect(red).toBeGreaterThan(118);
           expect(red).toBeLessThan(148);
+          expect(Math.abs(red - previewRed)).toBeLessThan(3);
         }
       }
     });

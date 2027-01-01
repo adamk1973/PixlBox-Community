@@ -21,6 +21,7 @@ import {
 import "@fontsource-variable/dm-sans/wght.css";
 import "@fontsource/dm-serif-text/latin-400.css";
 import {
+  developScan,
   renderScan,
   scaled,
   toJpeg,
@@ -108,7 +109,7 @@ function Editor({ print, ai, ollama, close, saved, moved, session, editCopy }) {
   const [working, setWorking] = useState("");
   const { busy, error, run } = useAsyncAction();
   const isNew = !!print.file;
-  const scanPreview = usePreview(preview?.scan),
+  const scanPreview = usePreview(preview),
     reverse = usePreview(back);
   const hasBack = !!back || print.hasBack;
   const edit = { corners: crop, turns, enhance, adjustments };
@@ -168,7 +169,12 @@ function Editor({ print, ai, ollama, close, saved, moved, session, editCopy }) {
     let current = true;
     setPreview(null);
     setFault("");
-    renderScan(print.small, edit).then(
+    // Archive thumbnails and duplicate detection are only needed on save.
+    async function preparePreview() {
+      const { output } = await developScan(print.small, edit);
+      if (current) return toJpeg(output);
+    }
+    preparePreview().then(
       (result) => {
         if (current) setPreview(result);
       },

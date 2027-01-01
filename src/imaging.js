@@ -303,10 +303,6 @@ export async function renderScan(bitmap, edit, compare = false) {
   }
   const {output, before} = await developScan(bitmap, edit, compare);
   const natural = before ? await toJpeg(before, 0.93) : null;
-  if (hasAdjustments(edit.adjustments)) {
-    await processStrips(output, (data, width, height) =>
-      adjustPixels(data, width, height, edit.adjustments));
-  }
   const thumb = scaled(output, 1024);
   const hashSample = scaled(thumb, 36);
   const dHash = dHashFromRgba(
@@ -327,7 +323,8 @@ export async function renderScan(bitmap, edit, compare = false) {
   return result;
 }
 
-// Keep crop, rotation and preset identical for the live controls and final scan.
+// Use the same edits for review and save. The live panel requests only the
+// preset so its sliders can reuse those pixels without redoing the crop.
 export async function developScan(bitmap, edit, compare = false) {
   const warped = await flattenPrint(bitmap, edit.corners);
   const output = turnPrint(warped, edit.turns, edit.enhance === true);
@@ -344,6 +341,10 @@ export async function developScan(bitmap, edit, compare = false) {
   if (edit.enhance === "color-negative" || edit.enhance === "bw-negative") {
     const { invertNegativeFilm } = await import("./negative-film.js");
     await invertNegativeFilm(output, edit.enhance);
+  }
+  if (hasAdjustments(edit.adjustments)) {
+    await processStrips(output, (data, width, height) =>
+      adjustPixels(data, width, height, edit.adjustments));
   }
   return {output, before};
 }
