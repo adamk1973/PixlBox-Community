@@ -8,7 +8,7 @@ test("every download includes all server files", async () => {
   const files = new Set(["server.js", "backup.js"]);
   for (const file of files)
     for (const [, name] of (await read(file)).matchAll(
-      /from "\.\/([\w-]+\.js)"/g,
+      /"\.\/([\w-]+\.js)"/g,
     ))
       files.add(name);
   assert.ok(files.size > 4);

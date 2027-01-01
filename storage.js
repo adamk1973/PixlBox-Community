@@ -13,6 +13,7 @@ import {
   statfsSync,
 } from "node:fs";
 import { basename, join, resolve } from "node:path";
+import { Worker } from "node:worker_threads";
 
 // Photos live apart from titles, dates and names. SQLite stores a large value
 // as a chain of pages, so keeping both in one row made every listing read past
@@ -27,17 +28,20 @@ export const hashIndex =
 const format = 2;
 
 const fail = (message) => Object.assign(new Error(message), { status: 503 });
-const names = (directory) => ({
+export const names = (directory) => ({
   live: join(directory, "pixlbox.sqlite"),
   building: join(directory, "pixlbox.upgrade.sqlite"),
   built: join(directory, "pixlbox.upgraded.sqlite"),
 });
-function discard(file) {
+// Wait out another program's short lock instead of failing at once.
+export const connect = (file, options) =>
+  new DatabaseSync(file, { timeout: 3000, ...options });
+export function discard(file) {
   for (const suffix of ["", "-journal"]) rmSync(file + suffix, { force: true });
 }
 
-function create(file) {
-  const db = new DatabaseSync(file);
+export function create(file) {
+  const db = connect(file);
   // Incremental mode only works when set before the first table. It lets Empty
   // Trash return space in small steps instead of rewriting the whole archive.
   db.exec("PRAGMA auto_vacuum=INCREMENTAL");
@@ -87,18 +91,53 @@ export function requireWritable(directory) {
   }
 }
 
+// Holds an SQLite lock on an empty file for as long as this process lives. The
+// system drops it when a process dies, so an old one never blocks a start.
+export function lockArchive(directory) {
+  const lock = connect(join(directory, "pixlbox.lock"), { timeout: 2000 });
+  try {
+    lock.exec("PRAGMA journal_mode=MEMORY; BEGIN EXCLUSIVE");
+    return lock;
+  } catch (error) {
+    lock.close();
+    throw fail(
+      error.errcode === 5
+        ? `PixlBox could not start because another copy is using the archive in ${resolve(directory)}, or is still closing. Use that copy, or quit it and try again in a moment.`
+        : `PixlBox could not start because it cannot lock its data folder ${resolve(directory)} (${error.message}).`,
+    );
+  }
+}
+
+// Long work on a large archive runs in worker.js, so the page keeps answering.
+export function inWorker(job, options, progress) {
+  return new Promise((done, failed) => {
+    const worker = new Worker(new URL("./worker.js", import.meta.url), {
+      execArgv: [],
+      workerData: { job, options },
+    });
+    worker.on("message", (message) => {
+      if (message.progress) progress?.(message.progress);
+      else if (message.error)
+        failed(Object.assign(new Error(message.error.message), message.error));
+      else done(message.result);
+    });
+    worker.on("error", failed);
+    worker.on("exit", () => failed(new Error("The worker stopped.")));
+  });
+}
+
 // Returns an open archive, or an upgrade to run first for the single-table
 // files written by earlier versions.
 export function openStorage(directory) {
   const { live, building, built } = names(directory);
   discard(building);
   if (existsSync(built)) {
-    // A crash can only land between the two renames in finish().
+    // A crash can only land between the renames in swap().
     if (existsSync(live)) discard(built);
     else renameSync(built, live);
   }
   if (!existsSync(live)) return { db: prepare(create(live)) };
-  const db = new DatabaseSync(live);
+  const db = connect(live);
   const columns = db
     .prepare("PRAGMA table_info(prints)")
     .all()
@@ -121,15 +160,90 @@ export function openStorage(directory) {
   return { db: prepare(db) };
 }
 
+export function openLive(directory) {
+  const { live } = names(directory);
+  // SQLite would start an empty archive in place of a missing one.
+  if (!existsSync(live)) throw new Error("The archive file is missing.");
+  return prepare(connect(live));
+}
+
 function prepare(db) {
   // Overwrite deleted photos instead of leaving them readable in free space.
   db.exec("PRAGMA secure_delete=ON");
   return db;
 }
 
+// Windows can hold a new file for a moment while it is scanned for viruses.
+function move(from, to) {
+  for (let tries = 0; ; tries++)
+    try {
+      return renameSync(from, to);
+    } catch (error) {
+      if (tries === 20 || !["EBUSY", "EPERM", "EACCES"].includes(error.code))
+        throw error;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100);
+    }
+}
+
+// The earlier archive is kept by moving it, which only works on one drive.
+export function restorePoints(directory) {
+  const points = join(directory, "Restore points");
+  mkdirSync(points, { recursive: true, mode: 0o700 });
+  const probe = mkdtempSync(join(directory, snapshotPrefix));
+  const moved = join(points, basename(probe));
+  try {
+    renameSync(probe, moved);
+    rmdirSync(moved);
+  } catch (error) {
+    rmSync(probe, { recursive: true, force: true });
+    if (error.code !== "EXDEV") throw error;
+    throw fail(
+      `The Restore points folder in ${resolve(directory)} is on another drive, so PixlBox cannot move your earlier archive there. Nothing was changed. Put a normal folder in its place, then try again.`,
+    );
+  }
+  return points;
+}
+
+// Puts a finished new file in place of a closed archive and keeps the earlier
+// one whole. Stopping before the second rename leaves the earlier archive live.
+// Stopping after it leaves no live file, and openStorage finishes the move.
+export function swap(directory, reason) {
+  const { live, building, built } = names(directory);
+  const points = restorePoints(directory);
+  const inUse = fail(
+    "Another program is using the archive file. Nothing was changed. Close it, then try again.",
+  );
+  // SQLite would replay a leftover journal into the new file.
+  for (const suffix of ["-journal", "-wal"])
+    if (statSync(live + suffix, { throwIfNoEntry: false })?.size) throw inUse;
+  const folder = mkdtempSync(
+    join(points, `${reason} ${new Date().toISOString().slice(0, 10)}-`),
+  );
+  const kept = join(folder, "pixlbox.sqlite");
+  const undo = () => {
+    discard(built);
+    rmdirSync(folder);
+  };
+  move(building, built);
+  try {
+    move(live, kept);
+  } catch (error) {
+    undo();
+    throw Object.assign(inUse, { cause: error });
+  }
+  try {
+    move(built, live);
+  } catch (error) {
+    move(kept, live);
+    undo();
+    throw error;
+  }
+  return "Restore points/" + basename(folder) + "/pixlbox.sqlite";
+}
+
 // The earlier file is only read, then moved whole into Restore points.
 function upgrade(directory, source, columns) {
-  const { live, building, built } = names(directory);
+  const { live, building } = names(directory);
   const size = statSync(live).size;
   const { bavail, bsize } = statfsSync(directory);
   if (bavail * bsize < size * 1.05 + 1e7) {
@@ -137,6 +251,12 @@ function upgrade(directory, source, columns) {
     throw fail(
       `PixlBox needs ${(size / 1e9 + 0.1).toFixed(1)} GB free to update this archive. Nothing was changed. Free up space on this drive and reopen PixlBox.`,
     );
+  }
+  try {
+    restorePoints(directory);
+  } catch (error) {
+    source.close();
+    throw error;
   }
   try {
     source.exec("BEGIN EXCLUSIVE");
@@ -185,26 +305,8 @@ function upgrade(directory, source, columns) {
     target.close();
     source.exec("ROLLBACK");
     source.close();
-    const points = join(directory, "Restore points");
-    mkdirSync(points, { recursive: true, mode: 0o700 });
-    const folder = mkdtempSync(
-      join(
-        points,
-        "Before update " + new Date().toISOString().slice(0, 10) + "-",
-      ),
-    );
-    renameSync(building, built);
-    try {
-      renameSync(live, join(folder, "pixlbox.sqlite"));
-    } catch (error) {
-      discard(built);
-      throw error;
-    }
-    renameSync(built, live);
-    return {
-      db: prepare(new DatabaseSync(live)),
-      recovery: "Restore points/" + basename(folder) + "/pixlbox.sqlite",
-    };
+    const recovery = swap(directory, "Before update");
+    return { db: openLive(directory), recovery };
   }
   return {
     upgrade: {
@@ -224,6 +326,7 @@ function upgrade(directory, source, columns) {
           return finish();
         } catch (cause) {
           cancel();
+          if (cause.status) throw cause;
           throw Object.assign(
             fail(
               "PixlBox could not update this archive. Your photos are unchanged. Check disk space, close other copies of PixlBox and reopen it.",

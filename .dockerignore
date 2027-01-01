@@ -7,6 +7,7 @@
 !backup-service.js
 !phone-service.js
 !storage.js
+!worker.js
 !phone/
 !index.html
 !public/

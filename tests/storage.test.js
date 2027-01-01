@@ -132,7 +132,10 @@ test("a stopped update starts over and a crash between renames is finished", (t)
   const { upgrade } = openStorage(directory);
   upgrade.step();
   upgrade.cancel();
-  assert.deepEqual(readdirSync(directory), ["pixlbox.sqlite"]);
+  assert.deepEqual(readdirSync(directory).sort(), [
+    "Restore points",
+    "pixlbox.sqlite",
+  ]);
   assert.ok(readFileSync(file).equals(before));
   writeFileSync(join(directory, "pixlbox.upgrade.sqlite"), "partial");
   const { db } = complete(openStorage(directory));

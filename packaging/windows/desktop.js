@@ -1,7 +1,8 @@
 import { start } from "./server.js";
 
 const { env } = process;
-// The launcher reads the first line, either "ready" or what went wrong.
+// The launcher reads "ready" or what went wrong. Between "busy" and "idle" it
+// never stops this process, however long the work takes.
 const server = start(
   {
     port: Number(env.PIXLBOX_DESKTOP_PORT),
@@ -14,6 +15,7 @@ const server = start(
   () => console.log("ready"),
   process.stdout,
 );
+server?.on("working", (on) => console.log(on ? "busy" : "idle"));
 process.stdin.on("end", () => {
   server?.close();
   // Let a save finish, then stop waiting for open browser connections.

@@ -9,7 +9,7 @@ out=$(realpath "$1")
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
 mkdir "$stage/$name"
-cp -R server.js access.js storage.js backup.js backup-service.js phone-service.js package.json dist \
+cp -R server.js access.js storage.js backup.js backup-service.js phone-service.js worker.js package.json dist \
   START-HERE.txt README.md CHANGELOG.md SECURITY.md CODE-SIGNING.md CONTRIBUTING.md CODE_OF_CONDUCT.md BRANDING.md LICENSE preview.png \
   "$stage/$name/"
 private=$(find "$stage" \( -name '.*' -o -name '*.sqlite*' -o -name '*.db*' -o -name '*.log' -o -name '*.map' -o -name node_modules -o -name data \) -print)

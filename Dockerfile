@@ -14,7 +14,7 @@ FROM node:24-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05
 WORKDIR /app
 RUN mkdir /data && chown node:node /data
 COPY --from=build /app/dist ./dist
-COPY package.json server.js access.js backup.js backup-service.js phone-service.js storage.js LICENSE BRANDING.md SECURITY.md ./
+COPY package.json server.js access.js backup.js backup-service.js phone-service.js storage.js worker.js LICENSE BRANDING.md SECURITY.md ./
 ENV PIXLBOX_DATA=/data PIXLBOX_CONTAINER=1
 USER node
 EXPOSE 4377
