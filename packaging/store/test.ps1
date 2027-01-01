@@ -16,7 +16,7 @@ foreach ($pass in 1,2) {
     try {
         foreach ($i in 1..40) {
             if ($app.HasExited) {throw 'Launcher stopped unexpectedly'}
-            try { $null=Invoke-WebRequest "$root/open?key=$env:PIXLBOX_TEST_KEY" -SessionVariable session -TimeoutSec 2; break }
+            try { $null=Invoke-WebRequest "$root/open?key=$env:PIXLBOX_TEST_KEY" -SessionVariable session -TimeoutSec 5; $null=Invoke-RestMethod $url -WebSession $session -TimeoutSec 5; break }
             catch { if ($i -eq 40) {throw}; Start-Sleep -Milliseconds 500 }
         }
         $locked=Invoke-WebRequest $url -SkipHttpErrorCheck -TimeoutSec 5
