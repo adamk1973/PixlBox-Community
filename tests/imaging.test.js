@@ -2,10 +2,42 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   fullFrame,
+  canAutoCrop,
   validQuad,
   homography,
   remapFaces,
 } from "../src/imaging.js";
+test("phone scans only auto-crop a distinct print inside the frame", () => {
+  assert.equal(canAutoCrop(fullFrame), false);
+  assert.equal(canAutoCrop(null), false);
+  assert.equal(
+    canAutoCrop([
+      [0.2, 0.2],
+      [0.3, 0.2],
+      [0.3, 0.3],
+      [0.2, 0.3],
+    ]),
+    false,
+  );
+  assert.equal(
+    canAutoCrop([
+      [0, 0.1],
+      [0.8, 0.1],
+      [0.8, 0.8],
+      [0, 0.8],
+    ]),
+    false,
+  );
+  assert.equal(
+    canAutoCrop([
+      [0.12, 0.15],
+      [0.9, 0.1],
+      [0.89, 0.85],
+      [0.1, 0.9],
+    ]),
+    true,
+  );
+});
 test("retains a named face through rotation and drops a face outside a new crop", () => {
   const before = { corners: fullFrame, turns: 0 },
     face = { group: "Rose", box: { x: 0.1, y: 0.2, width: 0.2, height: 0.1 } };

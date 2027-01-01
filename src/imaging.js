@@ -75,6 +75,20 @@ export function toJpeg(c, quality = 0.94) {
     ),
   );
 }
+export function hasCrop(corners) {
+  return validQuad(corners) && corners.some((p, i) => distance(p, fullFrame[i]) > 0.001);
+}
+
+// Avoid auto-selecting small objects inside an image or cutting off one edge
+// of a print that extends beyond the camera frame. Leave these for review.
+export function canAutoCrop(points) {
+  if (!hasCrop(points)) return false;
+  const area = points.reduce((sum, [x, y], i) => {
+    const [u, v] = points[(i + 1) % 4];
+    return sum + x * v - y * u;
+  }, 0) / 2;
+  return area >= 0.15 && points.every(([x, y]) => x > 0 && y > 0 && x < 1 && y < 1);
+}
 export function detectPrints(bitmap, largestOnly = false) {
   const c = scaled(bitmap, linePreviewSize);
   const { data } = c.getContext("2d").getImageData(0, 0, c.width, c.height);
@@ -209,9 +223,7 @@ async function flattenPrint(bitmap, corners) {
     x * (bitmap.width - 1),
     y * (bitmap.height - 1),
   ]);
-  const cropped = corners.some(
-    (p, i) => distance(p, fullFrame[i]) > 0.001,
-  );
+  const cropped = hasCrop(corners);
   let warped = bitmap;
   if (cropped) {
     const w = Math.max(

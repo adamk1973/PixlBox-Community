@@ -1,0 +1,97 @@
+.crop-result {
+  color: var(--violet);
+  font-size: 16px;
+  margin-top: 10px;
+}
+.crop-result span {
+  display: block;
+  color: var(--ink);
+}
+.crop-dialog {
+  width: min(920px, 96vw);
+  max-width: 96vw;
+  max-height: 96dvh;
+  padding: clamp(12px, 2vw, 24px);
+}
+.crop-header,
+.crop-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.crop-header h2 {
+  font-size: clamp(28px, 4vw, 38px);
+}
+.crop-header button {
+  min-width: 46px;
+  padding: 0;
+}
+#crop-help {
+  margin: 8px 0 18px;
+  color: var(--muted);
+}
+.crop-pad {
+  padding: 25px;
+  background: #0b0b0e;
+  border-radius: 12px;
+}
+.crop-sheet {
+  position: relative;
+  width: min(100%, max(140px, (96dvh - 300px) * var(--ratio)));
+  margin: auto;
+}
+.crop-sheet canvas,
+.crop-sheet svg {
+  width: 100%;
+  display: block;
+}
+.crop-sheet svg {
+  pointer-events: none;
+  position: absolute;
+  height: 100%;
+  inset: 0;
+}
+.crop-sheet .crop-handle {
+  position: absolute;
+  margin: -23px;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: transparent;
+  padding: 0;
+  border: 0;
+  cursor: grab;
+  touch-action: none;
+  translate: none;
+}
+.crop-handle::after {
+  content: "";
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  background: var(--violet);
+  border: 3px solid white;
+  box-shadow:
+    0 0 0 2px #130a22,
+    0 2px 7px #0009;
+}
+.crop-handle:is(:focus-visible, :hover)::after {
+  background: #64e5bd;
+}
+.crop-handle:active {
+  cursor: grabbing;
+}
+.crop-footer {
+  margin-top: 18px;
+  flex-wrap: wrap;
+}
+.crop-footer .plain {
+  margin-right: auto;
+}
+@media (max-width: 480px) {
+  .crop-footer button {
+    padding-inline: 8px;
+    font-size: 15px;
+  }
+}

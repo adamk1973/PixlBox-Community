@@ -109,6 +109,7 @@ test("pair a phone, save two prints and stop the receiver", async ({
           timeout: 12000,
         });
         await page.getByLabel("Title").fill("Box " + n);
+        await expect(page.getByLabel("Color treatment")).toHaveValue("light");
         if (!n) {
           await click(page, "Back");
           await page.getByAltText("Back of print").waitFor();
@@ -159,6 +160,43 @@ test("pair a phone, save two prints and stop the receiver", async ({
           await readFile("public/" + file + ".jpg"),
         );
       }
+      await page.getByText("Box 0", { exact: true }).click();
+      await page.route(
+        "**/original",
+        (route) => route.fulfill({ status: 503 }),
+        { times: 1 },
+      );
+      await click(page, "Edit a copy");
+      await expect(page.getByRole("alert")).toContainText(
+        "Could not open the original",
+      );
+      await click(page, "Edit a copy");
+      await expect(page.getByLabel("Title")).toHaveValue("Box 0 (copy)");
+      await expect(page.getByLabel("Date or year")).toHaveValue("1940");
+      await expect(page.getByLabel("Color treatment")).toHaveValue("light");
+      await click(page, "Back");
+      await expect(page.getByAltText("Back of print")).toBeVisible();
+      await click(page, "Front");
+      await click(page, "Save copy");
+      await expect(
+        page.getByText("Box 0 (copy)", { exact: true }),
+      ).toBeVisible();
+      const records = (await (await fetch(base + "/api/prints")).json()).prints;
+      expect(records).toHaveLength(3);
+      expect(records.slice(1)).toEqual(prints);
+      for (const [kind, file] of [
+        ["original", "outing"],
+        ["back", "place"],
+      ]) {
+        const copy = await fetch(
+          base + "/api/prints/" + records[0].id + "/" + kind,
+        );
+        expect(
+          Buffer.from(await copy.arrayBuffer()).equals(
+            await readFile("public/" + file + ".jpg"),
+          ),
+        ).toBeTruthy();
+      }
       expect(errors).toEqual([]);
     });
   } finally {
@@ -194,4 +232,156 @@ test("continuous review advances on save and supports skipping a file", async ({
       "Mount Sneffels, Colorado",
     ]);
   });
+});
+
+test("phone crops a print on a table, reports missed edges and saves adjusted corners", async ({
+  page,
+  browser,
+}, info) => {
+  test.setTimeout(80000);
+  const phone = await browser.newPage({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+  });
+  const previews = page.getByAltText("Front of print", { exact: true });
+  const title = page.getByLabel("Title", { exact: true });
+  const size = () =>
+    previews.evaluate((img) => [img.naturalWidth, img.naturalHeight]);
+  const send = async (buffer) => {
+    await phone
+      .getByLabel("Front camera")
+      .setInputFiles({ name: "print.png", mimeType: "image/png", buffer });
+    await phone.getByAltText("Front preview").waitFor();
+    await click(phone, "Send to PC");
+    await expect(phone.getByText("Check your PC")).toBeVisible();
+    await previews.waitFor({ timeout: 12000 });
+  };
+  try {
+    await withArchive(page, async (base) => {
+      // A small tabletop scene with an inset public sample, plus a blank wall
+      // with no edges. Both are generated in the isolated test browser.
+      const [table, blank] = (
+        await page.evaluate(async () => {
+          const c = document.createElement("canvas");
+          c.width = 1200;
+          c.height = 900;
+          const ctx = c.getContext("2d");
+          ctx.fillStyle = "#48352a";
+          ctx.fillRect(0, 0, 1200, 900);
+          const plain = c.toDataURL();
+          const photo = new Image();
+          photo.src = "/outing.jpg";
+          await photo.decode();
+          ctx.translate(600, 450);
+          ctx.rotate(-0.07);
+          ctx.fillStyle = "#f7edda";
+          ctx.fillRect(-420, -290, 840, 580);
+          ctx.drawImage(photo, -395, -265, 790, 530);
+          return [c.toDataURL(), plain];
+        })
+      ).map((data) => Buffer.from(data.split(",")[1], "base64"));
+      await click(page, "Scan with phone");
+      await click(page, "Show QR code");
+      const code = await scanCode(page);
+      await phone.goto(code);
+      await send(table);
+      await expect(page.getByText(/Auto crop applied/)).toBeVisible();
+      await expect(page.getByLabel("Color treatment")).toHaveValue("light");
+      await expect
+        .poll(async () => {
+          const [w, h] = await size();
+          return Math.abs(840 - w) + Math.abs(580 - h);
+        })
+        .toBeLessThan(35);
+      await title.fill("Test print");
+      await page.screenshot({
+        path: info.outputPath("autocrop.png"),
+        fullPage: true,
+      });
+      await click(page, "Full photo");
+      await expect.poll(size).toEqual([1200, 900]);
+      await click(page, "Auto crop");
+      await expect(page.getByText(/Auto crop applied/)).toBeVisible();
+      await click(page, "Adjust crop");
+      const handle = page.getByRole("button", { name: "Top left corner" });
+      await expect(handle).toBeVisible();
+      await page.screenshot({ path: info.outputPath("corners.png") });
+      await handle.press("Escape");
+      await expect(
+        page.getByRole("dialog", { name: "Adjust crop" }),
+      ).toBeHidden();
+      await expect(
+        page.getByRole("button", { name: "Adjust crop" }),
+      ).toBeFocused();
+      await click(page, "Save & next");
+      await expect(phone.getByText("1 saved on your PC")).toBeVisible({
+        timeout: 10000,
+      });
+      await send(blank);
+      await expect(page.getByText(/No clear edges found/)).toBeVisible();
+      await expect.poll(size).toEqual([1200, 900]);
+      await click(page, "Rotate");
+      await expect.poll(size).toEqual([900, 1200]);
+      await click(page, "Adjust crop");
+      const dialog = page.getByRole("dialog", { name: "Adjust crop" });
+      await expect(dialog).toBeVisible();
+      expect(
+        await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth),
+      ).toBeTruthy();
+      const box = await dialog.locator("canvas").boundingBox();
+      for (const [name, x, y] of [
+        ["Top left", 0.1, 0.1],
+        ["Top right", 0.9, 0.1],
+        ["Bottom right", 0.9, 0.9],
+        ["Bottom left", 0.1, 0.9],
+      ]) {
+        const b = await page
+          .getByRole("button", { name: name + " corner" })
+          .boundingBox();
+        await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+        await page.mouse.down();
+        await page.mouse.move(box.x + x * box.width, box.y + y * box.height, {
+          steps: 5,
+        });
+        await page.mouse.up();
+      }
+      await handle.press("Shift+ArrowRight");
+      await click(page, "Apply crop");
+      await expect(page.getByText(/Custom crop applied/)).toBeVisible();
+      await expect
+        .poll(async () => {
+          const [w, h] = await size();
+          return Math.abs(720 - w) + Math.abs(960 - h);
+        })
+        .toBeLessThan(15);
+      await title.fill("Manual");
+      await click(page, "Save & next");
+      await expect(phone.getByText("2 saved on your PC")).toBeVisible({
+        timeout: 10000,
+      });
+      await click(page, "Finish session");
+      const { prints } = await (await fetch(base + "/api/prints")).json();
+      for (const print of prints) {
+        const path = base + "/api/prints/" + print.id;
+        const original = Buffer.from(
+          await (await fetch(path + "/original")).arrayBuffer(),
+        );
+        expect(
+          original.equals(print.title === "Manual" ? blank : table),
+        ).toBeTruthy();
+        const dim = await page.evaluate(async (url) => {
+          const img = new Image();
+          img.src = url;
+          await img.decode();
+          return [img.width, img.height];
+        }, path + "/scan");
+        expect(
+          Math.abs(dim[0] - (print.title === "Manual" ? 720 : 840)),
+        ).toBeLessThan(20);
+      }
+    });
+  } finally {
+    await phone.close();
+  }
 });

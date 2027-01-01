@@ -47,3 +47,9 @@ Tested with public samples in Windows Edge at 320×640, 390×844, 820×1024, 102
 Use Scan with phone to pair one phone over trusted home Wi-Fi. Import also offers continuous review of local files. The phone only sends the selected sides of a print and waits for the PC to save or skip it. The archive itself stays on loopback. See SECURITY.md for local HTTP limitations. Rebuild both Vite entry points with npm run build.
 
 Restoration.jsx previews original and corrected colors locally. Timeline.jsx groups dates and confirmed names. Backup.jsx downloads a private SQLite copy and reviews restores before replacement. Test coverage includes decoding the real QR in a second browser context, retries, paired originals, date carryover, local file batches, color comparison, navigation, backup corruption and recovery. A physical camera, home router, firewall and installed Store launch still need a device check. Current alpha downloads predate these changes.
+
+## 2026-12-31 | Phone scan correction
+
+Phone fronts and Edit a copy now start with light enhancement and a detected crop when the outline is entirely inside the frame and covers at least 15 percent of it. The review explains the result and offers Full photo or Adjust crop. Use the four handles in src/CropEditor.jsx to correct perspective with touch, mouse or arrow keys. PC imports still open in Natural. Saved originals remain unchanged. Edit a copy carries the original front and back, date and notes and leaves face positions with the first print. The copy is only stored after Save copy.
+
+The session tests cover a framed public sample, a missed outline, keyboard and pointer adjustment after rotation, retrying a failed original download, and separate copies with both originals intact. Retest against real prints on different backgrounds. The phone page still uses local HTTP.

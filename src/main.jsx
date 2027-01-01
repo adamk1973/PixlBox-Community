@@ -8,6 +8,7 @@ import {
   Trash2,
   HardDrive,
   RotateCw,
+  Copy,
   ArrowLeft,
   Download,
   ScanLine,
@@ -19,7 +20,15 @@ import {
 } from "lucide-react";
 import "@fontsource-variable/dm-sans/wght.css";
 import "@fontsource/dm-serif-text/latin-400.css";
-import { renderScan, scaled, toJpeg, fullFrame } from "./imaging.js";
+import {
+  renderScan,
+  scaled,
+  toJpeg,
+  fullFrame,
+  canAutoCrop,
+  hasCrop,
+} from "./imaging.js";
+import { CropEditor } from "./CropEditor.jsx";
 import { useAsyncAction } from "./useAsyncAction.js";
 import { preparePrint, openImage, api } from "./client.js";
 import { Import, Export } from "./Transfer.jsx";
@@ -72,7 +81,7 @@ function Picker({ children, onFile, primary = false, disabled }) {
   );
 }
 
-function Editor({ print, ai, ollama, close, saved, moved, session }) {
+function Editor({ print, ai, ollama, close, saved, moved, session, editCopy }) {
   const [faces, setFaces] = useState(null);
   const [namesEdited, setNamesEdited] = useState(false);
   const [confirm, setConfirm] = useState(false);
@@ -82,9 +91,14 @@ function Editor({ print, ai, ollama, close, saved, moved, session }) {
   const [back, setBack] = useState(print.receivedBack || null);
   const [carry, setCarry] = useState(!!session?.sharedDate);
   const [side, setSide] = useState("front");
-  const [crop, setCrop] = useState(false);
+  const detected = hasCrop(print.corners);
+  const automatic = !!(session?.phone || print.copy);
+  const [crop, setCrop] = useState(() =>
+    automatic && canAutoCrop(print.corners) ? print.corners : fullFrame,
+  );
+  const [triedCrop, setTriedCrop] = useState(automatic);
   const [turns, setTurns] = useState(0);
-  const [enhance, setEnhance] = useState("natural");
+  const [enhance, setEnhance] = useState(automatic ? "light" : "natural");
   const [preview, setPreview] = useState(null);
   const [fault, setFault] = useState("");
   const [suggestion, setSuggestion] = useState("");
@@ -94,10 +108,11 @@ function Editor({ print, ai, ollama, close, saved, moved, session }) {
   const scanPreview = usePreview(preview?.scan),
     reverse = usePreview(back);
   const hasBack = !!back || print.hasBack;
-  const edit = { corners: crop ? print.corners : fullFrame, turns, enhance };
+  const edit = { corners: crop, turns, enhance };
   const h = useRef();
   const discard = useRef();
-  const adjusted = crop || turns !== 0 || enhance !== "natural";
+  const cropped = hasCrop(crop);
+  const adjusted = cropped || turns !== 0 || enhance !== "natural";
   const dirty = !!(
     back ||
     adjusted ||
@@ -192,6 +207,26 @@ function Editor({ print, ai, ollama, close, saved, moved, session }) {
       saved(await api("prints", data), alternate, carry);
     });
   }
+  function copyOriginal() {
+    setWorking("copy");
+    run(async () => {
+      async function read(kind) {
+        const response = await fetch(filePath(print, kind));
+        if (!response.ok)
+          throw new Error("Could not open the " + kind + ". Try again.");
+        return response.blob();
+      }
+      const front = await read("original");
+      const copy = await preparePrint(
+        front,
+        title.slice(0, 153) + " (copy)",
+        taken,
+      );
+      const receivedBack = print.hasBack ? await read("back") : null;
+      if (receivedBack) (await openImage(receivedBack)).close();
+      editCopy({ ...copy, copy: true, receivedBack, notes });
+    });
+  }
   function readWriting(provider) {
     setWorking(provider);
     setSuggestion("");
@@ -223,7 +258,13 @@ function Editor({ print, ai, ollama, close, saved, moved, session }) {
             <ArrowLeft /> {session ? "Skip print" : "Archive"}
           </button>
           <h1 ref={h} tabIndex="-1">
-            {session ? "Review print" : isNew ? "Add a print" : "Print details"}
+            {session
+              ? "Review print"
+              : print.copy
+                ? "Edit a copy"
+                : isNew
+                  ? "Add a print"
+                  : "Print details"}
           </h1>
           <button
             type="submit"
@@ -235,7 +276,9 @@ function Editor({ print, ai, ollama, close, saved, moved, session }) {
               : session
                 ? "Save & next"
                 : isNew
-                  ? "Save print"
+                  ? print.copy
+                    ? "Save copy"
+                    : "Save print"
                   : "Save changes"}
           </button>
         </div>
@@ -308,17 +351,48 @@ function Editor({ print, ai, ollama, close, saved, moved, session }) {
             )}
           </fieldset>
           <PrintPreview src={src} side={side} fault={fault} />
+          {isNew && side === "front" && preview && (triedCrop || cropped) && (
+            <p className="crop-result" role="status">
+              {cropped
+                ? crop === print.corners
+                  ? "Auto crop applied"
+                  : "Custom crop applied"
+                : "Full photo"}
+              {enhance === "light" && " · Light enhancement applied"}
+              {enhance === "restore" && " · Colors restored"}
+              {!cropped && !detected && (
+                <span>
+                  {" "}
+                  No clear edges found. Use Adjust crop to mark the corners.
+                </span>
+              )}
+            </p>
+          )}
           <div className="controls">
             {isNew && side === "front" && (
               <>
-                <button
+                {(detected || cropped || !triedCrop) && (
+                  <button
+                    disabled={busy}
+                    type="button"
+                    onClick={() => {
+                      setTriedCrop(true);
+                      setCrop(cropped || !detected ? fullFrame : print.corners);
+                    }}
+                  >
+                    <ScanLine /> {cropped ? "Full photo" : "Auto crop"}
+                  </button>
+                )}
+                <CropEditor
+                  image={print.small}
+                  corners={crop}
+                  turns={turns}
                   disabled={busy}
-                  type="button"
-                  aria-pressed={crop}
-                  onClick={() => setCrop(!crop)}
-                >
-                  <ScanLine /> Auto crop
-                </button>
+                  onApply={(next) => {
+                    setTriedCrop(true);
+                    setCrop(next);
+                  }}
+                />
                 <button
                   disabled={busy}
                   type="button"
@@ -355,6 +429,14 @@ function Editor({ print, ai, ollama, close, saved, moved, session }) {
                   >
                     <Download /> Scan
                   </a>
+                )}
+                {side === "front" && !dirty && (
+                  <button type="button" onClick={copyOriginal} disabled={busy}>
+                    <Copy />{" "}
+                    {busy && working === "copy"
+                      ? "Opening original…"
+                      : "Edit a copy"}
+                  </button>
                 )}
               </>
             )}
@@ -467,7 +549,7 @@ function Editor({ print, ai, ollama, close, saved, moved, session }) {
           {notes.length > 8000 && (
             <p role="alert">Shorten your notes to 8,000 characters.</p>
           )}
-          {isNew && !session?.phone && (
+          {isNew && !session?.phone && !print.copy && (
             <button
               type="submit"
               value="alternate"
@@ -520,7 +602,9 @@ function Editor({ print, ai, ollama, close, saved, moved, session }) {
             ))}
           {isNew && (
             <small>
-              PixlBox keeps your original alongside the edited scan.
+              {print.copy
+                ? "This copy starts from the original photo. Saving creates a separate print. Face labels stay with the first print."
+                : "PixlBox keeps your original alongside the edited scan."}
             </small>
           )}
         </fieldset>
@@ -643,6 +727,8 @@ function App() {
           />
         ) : print ? (
           <Editor
+            key={print.id}
+            editCopy={setPrint}
             print={print}
             ai={catalog.ai}
             ollama={catalog.ollama}

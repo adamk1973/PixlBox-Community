@@ -79,3 +79,11 @@
 **Why** — Keep a stack moving while preserving each print’s back and keeping the family archive private. Avoid silent changes to originals or accidental replacement of an archive.
 
 **Alternatives considered** — Exposing the full archive, automatic saving, a cloud relay and automatic overwrites would compromise privacy or review. Use trusted home Wi-Fi with an explicit local HTTP warning. The phone, session and backup controls reuse the existing Interior-derived hook in src/useAsyncAction.js (MIT, revision b6b272307464ba79db7183cee0515846d7eb1f9c, public/INTERIOR-LICENSE.txt). Keep the existing React styles, native dialogs and real operation feedback. No additional Interior code or motion library.
+
+## 2026-12-31 | Show what processing did
+
+**What** — Apply a conservative crop and light enhancement to incoming phone fronts. Keep full frame, manual perspective adjustment and original colors available. Reprocess a saved original through a separate draft. Use the native modal and buttons in src/CropEditor.jsx and the existing Interior-derived src/useAsyncAction.js (MIT, b6b272307464ba79db7183cee0515846d7eb1f9c, public/INTERIOR-LICENSE.txt). No new Interior source copied.
+
+**Why** — A selected Auto crop button could conceal a full-frame fallback. New phone captures had no treatment until selected by hand. A missed outline needs visible feedback and a way to correct it without reshooting.
+
+**Alternatives considered** — Applying heavy color restoration to every print could change intentional coloring. Replacing saved scans could overwrite prior work or invalidate face positions. Keep stronger restoration optional and store edited copies separately.

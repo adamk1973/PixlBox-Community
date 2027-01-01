@@ -78,7 +78,7 @@ Enter `http://127.0.0.1:4377` in your browser. Press Ctrl+C to stop. The default
 ## Save a print
 
 1. Select **Add your first print** or try the sample from the Library of Congress. You can cancel before saving.
-2. Check the preview. Auto crop detects the edge of a print. Turn it off for the full frame. Choose rotation, faded color restoration or negative conversion before saving.
+2. Check the preview. Choose **Auto crop** to use a detected outline, **Adjust crop** to position the four corners yourself or **Full photo** to undo a crop. In Adjust crop, drag the handles or use the arrow keys. Shift and an arrow move a corner farther. Choose rotation, faded color restoration or negative conversion before saving.
 3. Add the back now or reopen the saved print and attach it later. Review the images and enter a title, date and notes.
 4. Save. Reopen the print to download its unmodified originals or the edited front as a JPEG. Search matches title, date and notes.
 
@@ -90,9 +90,13 @@ Use the Windows or local Node source build on a trusted private home network. Th
 
 1. Connect your phone and PC to the same home network. On your computer select **Scan with phone**. Check the selected Wi-Fi or Ethernet adapter before choosing **Show QR code**.
 2. Scan the code with the phone’s camera and open the link. Keep the code private. It expires after ten minutes and pairs one phone tab.
-3. On your phone, photograph the front in even light or choose an existing photo. Add the back if needed. Use **Send to PC**. Keep both pages open.
+3. Lay the print on a contrasting surface in even light and leave a little space around all four sides. Photograph the front or choose an existing photo. Add the back if needed. Use **Send to PC**. Keep both pages open.
 4. Review the print on the computer. Give it a title, check colors and optionally carry the date forward. Choose **Save & next**. Wait for the phone to confirm the save before starting another print. An interrupted transfer or skipped print is not a backup.
 5. Select **Finish session** on the computer. The upload receiver stops. A paired session lasts up to an hour and expires if the desktop page stops checking in for two minutes.
+
+For phone scans, the PC applies light enhancement to the front and straightens a detected print when the outline is large enough and clear of the frame edges. Review the result before saving. If the full photo appears, use **Adjust crop** to mark the four corners. Choose **Natural** to turn off light enhancement. Original files are preserved. Existing PC files start at full size with natural colors.
+
+To try again after saving, open a print and choose **Edit a copy** on its front. Start with a saved print that has no pending edits. The new draft uses the original front, date, notes and back. **Save copy** adds another print to the archive. Face labels stay with the first print because cropping changes their positions.
 
 If the phone cannot connect, check that both devices are on the same private network and can reach each other. Guest Wi-Fi, VPNs and local firewalls can prevent this. Do not disable security controls or forward a router port. Instead, transfer files to the PC and use **Import**. Camera behavior depends on the phone. For HEIC photos, choose JPEG in camera settings or convert a copy first. Phone pairing uses local HTTP to deliver the scanner page. See the [network limitations](SECURITY.md#phone-scanning) before use.
 

@@ -238,8 +238,8 @@ function Scanner() {
                 </p>
               )}
               <p>
-                Keep the print flat and fill the frame. Tilt your phone slightly
-                if you see glare.
+                Lay the print on a plain, contrasting surface. Leave a little
+                space around all four edges so your PC can crop it.
               </p>
               <Side
                 label="Front"
