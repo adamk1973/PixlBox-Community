@@ -1,0 +1,47 @@
+name: Something is not working
+description: Report a problem with PixlBox Community
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Issues are public. Please leave out private photographs, archive files, phone links and API keys.
+        For a security problem, use the private contact in the [security policy](https://github.com/adamk1973/PixlBox-Community/blob/main/SECURITY.md#report-a-problem) instead.
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what did you see instead? Copy any message word for word.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to see it again
+      description: If you can, use the sample print that comes with PixlBox.
+      placeholder: |
+        1. Open ...
+        2. Choose ...
+  - type: input
+    id: version
+    attributes:
+      label: PixlBox version
+      placeholder: 0.1.0-alpha.2
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: How do you run PixlBox?
+      options:
+        - Windows installer
+        - Node ZIP
+        - Docker image
+        - From source
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Computer, browser and phone
+      placeholder: Windows 11, Edge 140. For phone scanning, also the phone and its browser.

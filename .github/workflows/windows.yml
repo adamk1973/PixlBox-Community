@@ -1,6 +1,13 @@
-name: Signed Windows installer
+name: Windows installer
 on:
   workflow_call:
+    outputs:
+      artifact:
+        description: Name of the tested installer artifact, which says whether it is signed
+        value: ${{ jobs.prepare.outputs.artifact }}
+      signed:
+        description: Whether that installer is signed
+        value: ${{ jobs.prepare.outputs.sign }}
   workflow_dispatch:
     inputs:
       rehearsal:
@@ -20,6 +27,7 @@ jobs:
     runs-on: windows-2025
     timeout-minutes: 20
     outputs:
+      artifact: ${{ steps.plan.outputs.artifact }}
       sign: ${{ steps.plan.outputs.sign }}
       version: ${{ steps.plan.outputs.version }}
     steps:
@@ -27,21 +35,27 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - name: Sign explicit package requests and version changes on main
+      - name: Keep requested builds and version changes on main, signed when configured
         id: plan
         env:
           BEFORE: ${{ github.event.before }}
           REHEARSAL: ${{ inputs.rehearsal }}
+          # A repository variable. Variables of the signing environment are not visible here.
+          SIGNPATH: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
         run: |
           $version=(Get-Content package.json -Raw | ConvertFrom-Json).version
           if ($version -cnotmatch '^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$') {throw 'Invalid version'}
-          $sign=$env:REHEARSAL -ne 'true'
+          $keep=$env:REHEARSAL -ne 'true'
           if ($env:GITHUB_EVENT_NAME -eq 'push') {
             $previous=git show "${env:BEFORE}:package.json" | ConvertFrom-Json
             if ($LASTEXITCODE -or !$previous.version) {throw 'Cannot compare release versions'}
-            $sign=$version -ne $previous.version
+            $keep=$version -ne $previous.version
           }
+          $sign=$keep -and ![string]::IsNullOrWhiteSpace($env:SIGNPATH)
+          $label=if ($sign) {'signed'} else {'unsigned'}
+          "keep=$($keep.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
           "sign=$($sign.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
+          "artifact=windows-x64-$label-$version" >> $env:GITHUB_OUTPUT
           "version=$version" >> $env:GITHUB_OUTPUT
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -50,7 +64,7 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
-      - run: choco install nsis --yes --no-progress
+      - run: choco install nsis --version=3.13.0 --yes --no-progress
       - run: ./packaging/windows/build.ps1
       - name: Prove the signature gate rejects unsigned executables
         run: |
@@ -60,6 +74,17 @@ jobs:
           catch { if ($_.Exception.Message -notmatch 'NotSigned') {throw}; $rejected=$true }
           if (!$rejected) {throw 'Unsigned launcher was accepted'}
       - run: ./packaging/windows/test.ps1
+      - name: Record the checksum of the tested unsigned installer
+        if: steps.plan.outputs.keep == 'true' && steps.plan.outputs.sign != 'true'
+        run: ./packaging/windows/checksum.ps1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.plan.outputs.keep == 'true' && steps.plan.outputs.sign != 'true'
+        with:
+          name: ${{ steps.plan.outputs.artifact }}
+          if-no-files-found: error
+          path: |
+            packaging/windows/*-Setup-x64.exe
+            packaging/windows/SHA256SUMS.txt
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: steps.plan.outputs.sign == 'true'
         with:
@@ -105,7 +130,7 @@ jobs:
         with:
           name: intermediate-windows-${{ github.run_attempt }}
           path: packaging/windows
-      - run: choco install nsis --yes --no-progress
+      - run: choco install nsis --version=3.13.0 --yes --no-progress
       - name: Stage inner for approval
         id: inner
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -117,7 +142,7 @@ jobs:
           retention-days: 1
           if-no-files-found: error
       - name: Request SignPath approval for inner
-        uses: signpath/github-action-submit-signing-request@f6fab66967157cd0cb21458b70a4dcf0d0c273eb # v3
+        uses: signpath/github-action-submit-signing-request@f6fab66967157cd0cb21458b70a4dcf0d0c273eb # v3.3
         with:
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
           organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
@@ -145,7 +170,7 @@ jobs:
           retention-days: 1
           if-no-files-found: error
       - name: Request SignPath approval for setup
-        uses: signpath/github-action-submit-signing-request@f6fab66967157cd0cb21458b70a4dcf0d0c273eb # v3
+        uses: signpath/github-action-submit-signing-request@f6fab66967157cd0cb21458b70a4dcf0d0c273eb # v3.3
         with:
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
           organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
@@ -186,14 +211,10 @@ jobs:
           WINDOWS_PUBLISHER: ${{ needs.sign.outputs.publisher }}
         run: ./packaging/windows/test.ps1 -Signed
       - name: Generate release checksum
-        run: |
-          Set-Location packaging/windows
-          $file=Get-Item 'PixlBox-Community-${{ needs.prepare.outputs.version }}-Setup-x64.exe'
-          $hash=(Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
-          "$hash  $($file.Name)" | Set-Content -Encoding ascii SHA256SUMS.txt
+        run: ./packaging/windows/checksum.ps1
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: windows-x64-signed-${{ needs.prepare.outputs.version }}
+          name: ${{ needs.prepare.outputs.artifact }}
           if-no-files-found: error
           path: |
             packaging/windows/*-Setup-x64.exe

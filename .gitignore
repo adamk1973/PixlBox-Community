@@ -11,6 +11,8 @@ playwright-report/
 *.partial
 .snapshot-*/
 PixlBox-20*/
+PixlBox-Community-*.zip
+PixlBox-Community-*.tar.gz
 packaging/windows/payload/
 packaging/windows/remove-files.nsh
 packaging/windows/*.exe
