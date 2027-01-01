@@ -12,7 +12,7 @@ Keep the handwriting on the back of an old photograph with the picture on the fr
 
 | | PixlBox Community (this project) | [PixlBox Cloud](https://pixlbox.app) |
 |---|---|---|
-| Cost | Free and open source | Hosted service with storage plans |
+| Cost | Free and open source | Starts with 100 MB free. Larger paid plans are coming soon |
 | Your photos live | On your own computer | In your private hosted library |
 | Sign in | None | Your account, on your phone and computer |
 | Scan with a phone | On your home Wi-Fi | Anywhere you sign in |
