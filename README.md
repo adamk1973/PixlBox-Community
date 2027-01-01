@@ -2,17 +2,28 @@
 
 [![Community checks](https://github.com/adamk1973/PixlBox-Community/actions/workflows/check.yml/badge.svg)](https://github.com/adamk1973/PixlBox-Community/actions/workflows/check.yml) [![License MIT](https://img.shields.io/badge/license-MIT-674ba0)](LICENSE)
 
-Keep the handwriting on the back of an old photograph with the picture on the front. Import a folder of scans, restore faded colors, name the people you recognize and search your family archive on your own computer.
+Keep the handwriting on the back of an old photograph with the picture on the front. Scan a stack of prints with your phone, restore faded colors, name the people you recognize and search your family archive on your own computer.
 
-**Public alpha · One trusted computer · No account or API key required**
-
-[Code signing policy](CODE-SIGNING.md) · [Privacy and security](SECURITY.md). The current Windows alpha is unsigned. We are seeking free signing through SignPath Foundation for future Community releases.
-
-[Download for Windows x64](https://github.com/adamk1973/PixlBox-Community/releases/download/v0.1.0-alpha.1/PixlBox-Community-0.1.0-alpha.1-Setup-x64.exe) · [Docker image](#docker-linux-x86-64) · [Node ZIP](https://github.com/adamk1973/PixlBox-Community/releases/download/v0.1.0-alpha.1/PixlBox-Community-0.1.0-alpha.1.zip) · [Release notes](https://github.com/adamk1973/PixlBox-Community/releases/tag/v0.1.0-alpha.1) · [Report an issue](https://github.com/adamk1973/PixlBox-Community/issues)
+**Free and open source (MIT) · Public alpha · One trusted computer · No account or API key required**
 
 ![Print archive showing the Import button and a stack of historical photos](preview.png)
 
-**New in the source build** — Scan a stack of prints with a phone on trusted home Wi-Fi, review a batch one print at a time, compare original and restored colors, browse a family timeline and download or restore an archive backup. The linked alpha.1 downloads predate these features. Use the [current source](#run-from-source) to try them.
+## Two ways to use PixlBox
+
+| | PixlBox Community (this project) | [PixlBox Cloud](https://pixlbox.app) |
+|---|---|---|
+| Cost | Free and open source | Hosted service with storage plans |
+| Your photos live | On your own computer | In your private hosted library |
+| Sign in | None | Your account, on your phone and computer |
+| Scan with a phone | On your home Wi-Fi | Anywhere you sign in |
+| Backups | You make them | Save copies to your computer when you like |
+| Finding people | Optional face matching that runs on your computer | Mark and name people by hand |
+
+The two are separate. They do not sync, and Community never contacts Cloud. You can start with either one and export your photos at any time.
+
+[Download for Windows x64](https://github.com/adamk1973/PixlBox-Community/releases/download/v0.1.0-alpha.2/PixlBox-Community-0.1.0-alpha.2-Setup-x64.exe) · [Docker image](#docker-linux) · [Node ZIP](https://github.com/adamk1973/PixlBox-Community/releases/download/v0.1.0-alpha.2/PixlBox-Community-0.1.0-alpha.2.zip) · [Release notes](https://github.com/adamk1973/PixlBox-Community/releases/tag/v0.1.0-alpha.2) · [PixlBox Cloud](https://pixlbox.app) · [Report an issue](https://github.com/adamk1973/PixlBox-Community/issues)
+
+The Windows alpha is **unsigned**, so Windows may show an unknown publisher warning. See the [code signing policy](CODE-SIGNING.md) and [privacy and security](SECURITY.md) notes.
 
 ## Choose an installation
 
@@ -20,21 +31,21 @@ Use one installation per archive. Each option stores its own local database. Kee
 
 ### Windows x64
 
-[Download for Windows x64](https://github.com/adamk1973/PixlBox-Community/releases/download/v0.1.0-alpha.1/PixlBox-Community-0.1.0-alpha.1-Setup-x64.exe) and run Setup. This alpha is **unsigned**. Windows may show an unknown publisher warning. [Compare the SHA-256 checksum](https://github.com/adamk1973/PixlBox-Community/releases/download/v0.1.0-alpha.1/SHA256SUMS.txt) before installing. Node.js is included.
+[Download for Windows x64](https://github.com/adamk1973/PixlBox-Community/releases/download/v0.1.0-alpha.2/PixlBox-Community-0.1.0-alpha.2-Setup-x64.exe) and run Setup. This alpha is **unsigned**. Windows may show an unknown publisher warning. [Compare the SHA-256 checksum](https://github.com/adamk1973/PixlBox-Community/releases/download/v0.1.0-alpha.2/SHA256SUMS.txt) before installing. Node.js is included.
 
 Open **PixlBox Community** from Start and choose **Try a sample print**. Your browser opens on this PC at `http://127.0.0.1:4378`. To stop the app, right-click its tray icon and choose **Quit PixlBox**. After quitting, back up the whole `%LOCALAPPDATA%\PixlBox Community\Data` folder. Uninstalling leaves this folder in place.
 
-### Docker (Linux x86-64)
+### Docker (Linux)
 
 Run this command on the computer where you will use PixlBox.
 
 ```sh
-docker run -d --name pixlbox --restart unless-stopped --read-only --cap-drop ALL -p 127.0.0.1:4377:4377 -v pixlbox-data:/data ghcr.io/adamk1973/pixlbox-community:0.1.0-alpha.1
+docker run -d --name pixlbox --restart unless-stopped --read-only --cap-drop ALL -p 127.0.0.1:4377:4377 -v pixlbox-data:/data ghcr.io/adamk1973/pixlbox-community:0.1.0-alpha.2
 ```
 
 Open [the local archive](http://127.0.0.1:4377) on the Docker host. Use `docker stop pixlbox` and `docker start pixlbox` to stop and restart. Keep the named volume `pixlbox-data` and back it up while stopped. Leave the loopback address in place. There is no login.
 
-For an offline transfer, download the [image archive](https://github.com/adamk1973/PixlBox-Community/releases/download/v0.1.0-alpha.1/PixlBox-Community-0.1.0-alpha.1-linux-amd64.tar.gz), check its SHA-256 and run `docker load -i PixlBox-Community-0.1.0-alpha.1-linux-amd64.tar.gz` before the command above.
+For an offline transfer, download the [image archive](https://github.com/adamk1973/PixlBox-Community/releases/download/v0.1.0-alpha.2/PixlBox-Community-0.1.0-alpha.2-linux-amd64.tar.gz), check its SHA-256 and run `docker load -i PixlBox-Community-0.1.0-alpha.2-linux-amd64.tar.gz` before the command above.
 
 ### Portable ZIP with Node.js
 

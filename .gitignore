@@ -16,3 +16,6 @@ packaging/windows/remove-files.nsh
 packaging/windows/*.exe
 packaging/windows/SHA256SUMS.txt
 packaging/store/output/
+# Private working notes
+memory.md
+decisions.md
