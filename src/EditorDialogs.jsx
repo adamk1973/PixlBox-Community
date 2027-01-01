@@ -130,7 +130,7 @@ export function SaveDialog({ ref, replaces, lost, known, save, copy }) {
       {!!replaces && (
         <p>
           This replaces your saved scan with a new one made from the original
-          photo. PixlBox can’t repeat the crop or colors the saved scan has now.
+          photo. PixlBox may not be able to repeat its current crop or colors.
           {!!copy && " Choose Edit a copy to keep both."}
         </p>
       )}

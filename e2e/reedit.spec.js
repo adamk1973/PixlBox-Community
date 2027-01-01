@@ -58,9 +58,12 @@ test("rotate and enhance a saved print in place, with names following the photo"
         (r) => r.fulfill({ status: 500, json: { error: "Test failure" } }),
         { times: 1 },
       );
+      // This scan carries no edit note, so PixlBox asks first.
       await click("Save changes");
+      await click("Replace saved scan");
       await expect(page.getByRole("alert")).toContainText("Test failure");
       await click("Save changes");
+      await click("Replace saved scan");
       await expect(page.getByText("Saved “Fair” locally.")).toBeVisible();
       const [print, ...others] = await saved();
       expect(others).toEqual([]);
@@ -312,6 +315,7 @@ test("a hand-made crop and sliders are remembered and continue from the original
       await click("Done");
       await expect(page.getByText(/Custom adjustments/)).toBeVisible();
       await click("Save changes");
+      await click("Replace saved scan");
       await expect(page.getByText(/Saved/)).toBeVisible();
       const first = await bytes(ids[0], "scan");
       await cards.first().click();

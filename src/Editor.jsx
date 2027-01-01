@@ -136,7 +136,8 @@ export function Editor({
       enhance !== start.enhance ||
       !sameAdjustments(start.adjustments, adjustments));
   const photoChanged = remade || (!!start && turns !== start.turns);
-  const replaces = remade && !start.enhance;
+  // Without a written note the earlier edit is a best guess, so ask first.
+  const replaces = remade && !reopened.sure;
   // Turning the saved scan itself keeps every correction already in it.
   const turnScan = !!start && !remade && !reopened.sure;
   const whole = { corners: fullFrame, turns: 0, enhance: "natural" };
@@ -595,10 +596,10 @@ export function Editor({
                 {!!reopened && (
                   <span>
                     {" "}
-                    {start.enhance
-                      ? "You are editing from your original photo, which never changes."
-                      : replaces
-                        ? "This starts again from your original photo. PixlBox asks before it replaces your saved scan."
+                    {replaces
+                      ? "This starts again from your original photo. PixlBox asks before it replaces your saved scan."
+                      : start.enhance
+                        ? "You are editing from your original photo, which never changes."
                         : "Rotate turns this scan as it is. Changing the crop or colors starts again from your original photo."}
                   </span>
                 )}
