@@ -75,8 +75,17 @@ const validEdit = (edit) =>
 // of those are the full photo or the automatic crop, in one of four turns, and
 // can be recognized. "sure" is set only for an edit that was written down.
 export async function savedEdit(photo, blob, bitmap) {
-  const stamp = readStamp(new Uint8Array(await blob.arrayBuffer()));
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  const stamp = readStamp(bytes);
   if (stamp) return { ...stamp, sure: true };
+  // An unchanged import needs no color guess. Browser downsampling can
+  // otherwise make identical JPEGs appear to have different corrections.
+  // Leave sure unset so replacing an unstamped scan still requires consent.
+  if (stamp === undefined && photo.file.size === bytes.length) {
+    const original = new Uint8Array(await photo.file.arrayBuffer());
+    if (bytes.every((byte, i) => byte === original[i]))
+      return { corners: fullFrame, turns: 0, enhance: "natural" };
+  }
   const found = await findEdit(photo, bitmap);
   return found && stamp === null ? { ...found, enhance: null } : found;
 }

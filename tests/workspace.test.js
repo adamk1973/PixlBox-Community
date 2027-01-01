@@ -9,6 +9,7 @@ import {
   facesAfterEdit,
   likeness,
   readStamp,
+  savedEdit,
   stampScan,
 } from "../src/reedit.js";
 import { fullFrame, scanSize } from "../src/imaging.js";
@@ -75,6 +76,13 @@ test("a stopped server is named in plain words", async (t) => {
   });
   await assert.rejects(api("prints"), { name: "AbortError" });
   await assert.rejects(openImage(new File([], "a.jpg")), /is empty/);
+});
+
+test("an untouched imported JPEG has a full frame without skipping replacement confirmation", async () => {
+  const bytes = await readFile(new URL("../public/cover.jpg", import.meta.url));
+  const file = new Blob([bytes], { type: "image/jpeg" });
+  const edit = await savedEdit({ file }, file.slice(0));
+  assert.deepEqual(edit, { corners: fullFrame, turns: 0, enhance: "natural" });
 });
 
 test("a scan remembers the edit that made it and stays a readable JPEG", async () => {
