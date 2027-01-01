@@ -6,14 +6,15 @@ import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { snapshot } from "../backup.js";
 import { archive } from "../server.js";
 
 const photo = await readFile("public/place.jpg");
 const back = await readFile("public/outing.jpg");
 
-async function fixture(t) {
+async function fixture(t, options) {
   const directory = await mkdtemp(join(tmpdir(), "pixlbox-backups-"));
-  const server = archive({ directory }).listen(0, "127.0.0.1");
+  const server = archive({ directory, ...options }).listen(0, "127.0.0.1");
   await once(server, "listening");
   t.after(async () => {
     await new Promise((resolve) => server.close(resolve));
@@ -175,4 +176,57 @@ test("failed replacement rolls back the live archive even after a successful rev
   db.close();
   assert.equal((await post("backup/" + id, undefined, "replace")).status, 400);
   assert.deepEqual(await catalog(), before);
+});
+
+test("a full drive stops a backup or restore first and says how much room it needs", async (t) => {
+  let free = Infinity;
+  const { directory, post, add, capture, review, catalog } = await fixture(t, {
+    freeBytes: async () => free,
+  });
+  await add("First");
+  const bytes = await capture();
+  const { id } = await review(bytes);
+  // Enough for a safety copy, too little for replacing the archive as well.
+  free = bytes.length * 1.5 + 1e7;
+  const refused = await post("backup/" + id, undefined, "replace");
+  assert.equal(refused.status, 507);
+  assert.match((await refused.json()).error, /needs 0\.1 GB free on the drive/);
+  assert.equal((await post("backup/review", bytes)).status, 507);
+  assert.equal((await post("backup")).status, 200);
+  free = 1e7;
+  assert.equal((await post("backup")).status, 507);
+  assert.deepEqual(
+    (await readdir(directory)).filter((name) => name.startsWith(".snapshot-")),
+    [],
+  );
+  const calls = [];
+  await assert.rejects(
+    snapshot(directory, join(directory, "..", "elsewhere"), async (folder) => {
+      calls.push(folder);
+      return bytes.length * 1.5 + 1e7;
+    }),
+    /GB free on the drive with your archive/,
+  );
+  await rm(join(directory, "..", "elsewhere"), { recursive: true });
+  assert.equal((await catalog()).length, 1);
+});
+
+test("a backup within the data folder is moved, and one elsewhere is a second verified file", async (t) => {
+  const { directory, add } = await fixture(t);
+  await add("First");
+  const inside = await snapshot(directory, join(directory, "Restore points"));
+  const elsewhere = await mkdtemp(join(tmpdir(), "pixlbox-copy-"));
+  t.after(() => rm(elsewhere, { recursive: true, force: true }));
+  const outside = await snapshot(directory, elsewhere);
+  for (const file of [inside, outside]) {
+    const db = new DatabaseSync(file, { readOnly: true });
+    try {
+      assert.equal(db.prepare("SELECT count(*) AS n FROM photos").get().n, 4);
+    } finally {
+      db.close();
+    }
+    assert.deepEqual(await readdir(join(file, "..")), ["pixlbox.sqlite"]);
+  }
+  assert.ok((await readFile(inside)).equals(await readFile(outside)));
+  await assert.rejects(snapshot(join(elsewhere, "none"), elsewhere), /no Pixl/);
 });

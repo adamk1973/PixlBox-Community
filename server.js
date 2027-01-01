@@ -201,6 +201,7 @@ export function archive({
     "Choose an installed local Ollama model.",
   );
 
+  freeBytes,
   clearSnapshots(directory);
   let db, lookup, add, backups, upgrade, recovery, failure, compacting;
   let closed = false;
@@ -227,6 +228,7 @@ export function archive({
     try {
       do {
         const storage = upgrade.step();
+      freeBytes,
         if (storage) return opened(storage);
       } while (Date.now() < until);
       setImmediate(copyPrints, 60);
@@ -278,7 +280,9 @@ export function archive({
     check,
     networks: phoneNetworks,
   });
-  const server = createServer(async (req, res) => {
+  // Copying a large backup in from a slow drive can pass the default five
+  // minutes, and only this computer can connect.
+  const server = createServer({ requestTimeout: 0 }, async (req, res) => {
     const json = (data, status = 200) => {
       res.writeHead(status, { "Content-Type": "application/json" });
       res.end(JSON.stringify(data));
