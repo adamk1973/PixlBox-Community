@@ -1,13 +1,10 @@
 import React, { useEffect, useRef, useState } from "react";
 import { ArrowRight, Download, SplitSquareHorizontal, X } from "lucide-react";
 import { openImage } from "./client.js";
-import { fullFrame, renderScan, scaled } from "./imaging.js";
+import { fullFrame, renderScan } from "./imaging.js";
 import "./restoration.css";
 
-async function compare(print, corners, turns, signal) {
-  const edit = { corners, turns, enhance: "restore" };
-  if (print.file) return renderScan(scaled(print.small, 960), edit, true);
-
+async function compare(print, signal) {
   // A saved scan may already have been color corrected. Always start from its
   // untouched front, and only open that large file when the user asks.
   const response = await fetch("/api/prints/" + print.id + "/original", {
@@ -19,7 +16,7 @@ async function compare(print, corners, turns, signal) {
     signal.throwIfAborted();
     return await renderScan(
       bitmap,
-      { ...edit, corners: fullFrame, turns: 0 },
+      { enhance: "restore", corners: fullFrame, turns: 0 },
       true,
     );
   } finally {
@@ -27,38 +24,14 @@ async function compare(print, corners, turns, signal) {
   }
 }
 
-export function Restoration({ print, edit, disabled, onTreatment }) {
-  // A film inversion needs its own color treatment.
-  if (edit.enhance.endsWith("-negative")) return null;
-  return (
-    <ColorComparison
-      key={print.id}
-      print={print}
-      corners={edit.corners}
-      turns={edit.turns}
-      selected={edit.enhance === "restore"}
-      disabled={disabled}
-      onTreatment={onTreatment}
-    />
-  );
-}
-
-function ColorComparison({
-  print,
-  corners,
-  turns,
-  selected,
-  disabled,
-  onTreatment,
-}) {
+export function Restoration({ print, disabled }) {
   const modal = useRef(null);
   const [requested, setRequested] = useState(false);
   const [pair, setPair] = useState(null);
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
-  const draft = !!print.file;
   useEffect(() => {
-    if (!draft && !requested) {
+    if (!requested) {
       setPair(null);
       setError("");
       return;
@@ -73,36 +46,27 @@ function ColorComparison({
     };
     setPair(null);
     setError("");
-    // Leave time for the main preview and coalesce rapid taps on Rotate.
-    const timer = setTimeout(
-      async () => {
-        try {
-          const { natural, thumb, scan } = await compare(
-            print,
-            corners,
-            turns,
-            signal,
-          );
-          if (!signal.aborted) {
-            setPair({
-              original: url(natural),
-              restored: url(thumb),
-              download: draft ? null : url(scan),
-            });
-          }
-        } catch (e) {
-          if (!signal.aborted)
-            setError(e.message || "Could not prepare the comparison.");
+    async function load() {
+      try {
+        const { natural, thumb, scan } = await compare(print, signal);
+        if (!signal.aborted) {
+          setPair({
+            original: url(natural),
+            restored: url(thumb),
+            download: url(scan),
+          });
         }
-      },
-      draft ? 180 : 0,
-    );
+      } catch (e) {
+        if (!signal.aborted)
+          setError(e.message || "Could not prepare the comparison.");
+      }
+    }
+    load();
     return () => {
-      clearTimeout(timer);
       controller.abort();
       urls.forEach((value) => URL.revokeObjectURL(value));
     };
-  }, [requested, draft, print, corners, turns, attempt]);
+  }, [requested, print, attempt]);
 
   const close = () => modal.current.close();
   return (
@@ -113,19 +77,12 @@ function ColorComparison({
         aria-haspopup="dialog"
         disabled={disabled}
         onClick={() => {
-          if (!draft) setRequested(true);
+          setRequested(true);
           modal.current.showModal();
         }}
       >
-        {draft && pair ? (
-          <span className="color-samples" aria-hidden="true">
-            <img src={pair.original} alt="" />
-            <img src={pair.restored} alt="" />
-          </span>
-        ) : (
-          <SplitSquareHorizontal />
-        )}
-        {draft && selected ? "Restored colors" : "Compare colors"}
+        <SplitSquareHorizontal />
+        Compare colors
         <ArrowRight />
       </button>
       <dialog
@@ -162,35 +119,20 @@ function ColorComparison({
               </figure>
             </div>
             <p>
-              {draft
-                ? "Your original stays untouched. Save the print to keep the color treatment on the scan."
-                : "This copy starts from the original front. Downloading it leaves your archive unchanged."}
+              This copy starts from the original front. Downloading it leaves
+              your archive unchanged.
             </p>
             <div className="compare-actions">
               <button type="button" onClick={close}>
                 Cancel
               </button>
-              {draft ? (
-                <button
-                  type="button"
-                  className="primary"
-                  disabled={disabled}
-                  onClick={() => {
-                    onTreatment(selected ? "natural" : "restore");
-                    close();
-                  }}
-                >
-                  {selected ? "Use original colors" : "Use restored colors"}
-                </button>
-              ) : (
-                <a
-                  className="primary"
-                  href={pair.download}
-                  download={print.title + "-restored.jpg"}
-                >
-                  <Download /> Download restored copy
-                </a>
-              )}
+              <a
+                className="primary"
+                href={pair.download}
+                download={print.title + "-restored.jpg"}
+              >
+                <Download /> Download restored copy
+              </a>
             </div>
           </>
         )}

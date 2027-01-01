@@ -1,6 +1,7 @@
 import { findPrintCorners, refinePrintCorners } from "./print-edges.js";
 import { findLinePrints, linePreviewSize } from "./line-prints.js";
-import { lightEnhance } from "./light-enhance.js";
+import { lightEnhance, processStrips } from "./light-enhance.js";
+import { adjustPixels, hasAdjustments } from "./adjustments.js";
 import { dHashFromRgba } from "./perceptual-hash.js";
 
 export const fullFrame = [
@@ -300,21 +301,11 @@ export async function renderScan(bitmap, edit, compare = false) {
       working.width = working.height = 1;
     }
   }
-  const warped = await flattenPrint(bitmap, edit.corners);
-  const output = turnPrint(warped, edit.turns, edit.enhance === true);
-  if (warped !== bitmap) {
-    warped.width = 1;
-    warped.height = 1;
-  }
-  const natural = compare ? await toJpeg(scaled(output, 1024), 0.93) : null;
-  if (edit.enhance === "light") await lightEnhance(output);
-  if (edit.enhance === "restore") {
-    const { restoreFadedColors } = await import("./restore-colors.js");
-    await restoreFadedColors(output);
-  }
-  if (edit.enhance === "color-negative" || edit.enhance === "bw-negative") {
-    const { invertNegativeFilm } = await import("./negative-film.js");
-    await invertNegativeFilm(output, edit.enhance);
+  const {output, before} = await developScan(bitmap, edit, compare);
+  const natural = before ? await toJpeg(before, 0.93) : null;
+  if (hasAdjustments(edit.adjustments)) {
+    await processStrips(output, (data, width, height) =>
+      adjustPixels(data, width, height, edit.adjustments));
   }
   const thumb = scaled(output, 1024);
   const hashSample = scaled(thumb, 36);
@@ -334,4 +325,25 @@ export async function renderScan(bitmap, edit, compare = false) {
   output.width = 1;
   output.height = 1;
   return result;
+}
+
+// Keep crop, rotation and preset identical for the live controls and final scan.
+export async function developScan(bitmap, edit, compare = false) {
+  const warped = await flattenPrint(bitmap, edit.corners);
+  const output = turnPrint(warped, edit.turns, edit.enhance === true);
+  if (warped !== bitmap) {
+    warped.width = 1;
+    warped.height = 1;
+  }
+  const before = compare ? scaled(output, 1024) : null;
+  if (edit.enhance === "light") await lightEnhance(output);
+  if (edit.enhance === "restore") {
+    const { restoreFadedColors } = await import("./restore-colors.js");
+    await restoreFadedColors(output);
+  }
+  if (edit.enhance === "color-negative" || edit.enhance === "bw-negative") {
+    const { invertNegativeFilm } = await import("./negative-film.js");
+    await invertNegativeFilm(output, edit.enhance);
+  }
+  return {output, before};
 }

@@ -90,11 +90,13 @@ Use the Windows or local Node source build on a trusted private home network. Th
 
 1. Connect your phone and PC to the same home network. On your computer select **Scan with phone**. Check the selected Wi-Fi or Ethernet adapter before choosing **Show QR code**.
 2. Scan the code with the phone’s camera and open the link. Keep the code private. It expires after ten minutes and pairs one phone tab.
-3. Lay the print on a contrasting surface in even light and leave a little space around all four sides. Photograph the front or choose an existing photo. Add the back if needed. Use **Send to PC**. Keep both pages open.
+3. Lay the print on a contrasting surface in even light and leave a little space around all four sides. Tap **Take photo**, then **Send to PC**. A front is enough. For handwriting on the reverse, tap **Add back** before sending. **Choose from photos** lets you use an existing photo instead. Keep both pages open.
 4. Review the print on the computer. Give it a title, check colors and optionally carry the date forward. Choose **Save & next**. Wait for the phone to confirm the save before starting another print. An interrupted transfer or skipped print is not a backup.
 5. Select **Finish session** on the computer. The upload receiver stops. A paired session lasts up to an hour and expires if the desktop page stops checking in for two minutes.
 
-For phone scans, the PC applies light enhancement to the front and straightens a detected print when the outline is large enough and clear of the frame edges. Review the result before saving. If the full photo appears, use **Adjust crop** to mark the four corners. Choose **Natural** to turn off light enhancement. Original files are preserved. Existing PC files start at full size with natural colors.
+For phone scans, the PC applies light enhancement to the front and straightens a detected print when the outline is large enough and clear of the frame edges. Review the result before saving. If the full photo appears, use **Adjust crop** to mark the four corners. **Rotate** turns the print a quarter turn. In **Enhance**, choose **Natural** to turn off light enhancement. Original files are preserved. Existing PC files start at full size with natural colors.
+
+If the connection drops, leave the photo open, check Wi-Fi and keep the same PC scan session open. Tap **Send to PC** again. PixlBox checks the previous transfer before retrying. Only a successful save on the PC counts as a saved print.
 
 To try again after saving, open a print and choose **Edit a copy** on its front. Start with a saved print that has no pending edits. The new draft uses the original front, date, notes and back. **Save copy** adds another print to the archive. Face labels stay with the first print because cropping changes their positions.
 
@@ -102,11 +104,13 @@ If the phone cannot connect, check that both devices are on the same private net
 
 ## Review files continuously
 
-Choose **Import → Review one at a time**. Select one or more fronts. Use **Save & next** to advance, **Skip print** to leave one unsaved or **Save & finish** to leave early. Only carry the date forward when the next print shares it. From a single new print, **Save & add next** starts this same workflow. For a whole folder with paired filenames use the regular import instead.
+Choose **Import → Review one at a time**. Select one or more fronts. Use **Save & next** to advance or **Skip print** to leave one unsaved. To end a file batch early, check **Finish after this print** and use the same save button. Only carry the date forward when the next print shares it. From a single new print, check **Add another after saving** to continue with a batch. For a whole folder with paired filenames use the regular import instead.
 
 ## Compare colors and explore the timeline
 
-On a new print choose **Compare colors** for a side-by-side preview. Restoration is calculated locally, respects crop and rotation and requires your choice before applying. Negative conversions use their own treatment. For saved prints, compare the original with a new restoration and download a separate JPEG. The saved scan stays unchanged.
+In the front editor, choose **Enhance**. Start with Natural, Light enhance, Restore faded colors or a negative conversion. Fine-tune brightness, contrast, shadows, highlights, saturation, warmth and sharpness on your device. Switch between **Before** and **After** to compare the same crop. **Reset sliders** keeps the selected treatment. **Cancel** discards the current adjustments. **Done** returns to the draft, where the usual save button stores the scan.
+
+For a saved print, use **Edit a copy → Enhance** for the full controls, or **Compare colors** to preview a restoration next to the original and download a separate JPEG. The saved scan stays unchanged.
 
 Choose **Timeline** in a populated archive. Filter by decade, year or a person whose name you have saved. A date such as “Summer 1968” belongs to 1968. A decade alone stays approximate. Prints without a date and those without a single clear decade remain available. Open a print to edit its details and return to the same filters.
 

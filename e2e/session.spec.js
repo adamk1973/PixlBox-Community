@@ -28,6 +28,14 @@ async function withArchive(page, run) {
 }
 const click = (page, name) =>
   page.getByRole("button", { name, exact: true }).click();
+async function checkLight(page) {
+  await click(page, "Enhance");
+  await expect(page.getByLabel("Color treatment")).toHaveValue("light");
+  await page.keyboard.press("Escape");
+  await expect(
+    page.getByRole("button", { name: "Enhance", exact: true }),
+  ).toBeFocused();
+}
 async function scanCode(page) {
   const pixels = await page.locator("svg.pair-code").evaluate(async (svg) => {
     const canvas = document.createElement("canvas");
@@ -88,20 +96,64 @@ test("pair a phone, save two prints and stop the receiver", async ({
       await expect(phone.getByText("Scan a print")).toBeVisible();
       await expect(page.getByText("Phone connected")).toBeVisible();
       await expect(phone).toHaveURL(origin + "/");
+      await phone.screenshot({ path: info.outputPath("take.png") });
       for (let n = 0; n < 2; n++) {
         await phone
           .getByLabel("Front camera")
           .setInputFiles(n ? "public/cover.jpg" : "public/outing.jpg");
         await phone.getByAltText("Front preview").waitFor();
+        const send = phone.getByRole("button", { name: "Send to PC" });
+        await expect(send).toBeEnabled();
+        await expect(send).toBeInViewport({ ratio: 1 });
+        await expect(
+          phone.getByRole("button", { name: /Take photo|Choose from photos/ }),
+        ).toHaveCount(0);
+        await expect(phone.getByRole("button")).toHaveCount(3);
         if (!n) {
+          await click(phone, "Retake");
+          await click(phone, "Cancel");
+          await click(phone, "Add back");
           await phone
             .getByLabel("Back library")
             .setInputFiles("public/place.jpg");
           await phone.getByAltText("Back preview").waitFor();
+          await click(phone, "Edit back");
+          await click(phone, "Remove back");
+          await expect(phone.getByAltText("Back preview")).toHaveCount(0);
+          await click(phone, "Add back");
+          await phone
+            .getByLabel("Back camera")
+            .setInputFiles("public/place.jpg");
+          await expect(send).toBeInViewport({ ratio: 1 });
           await phone.screenshot({
             path: info.outputPath("handset.png"),
             fullPage: true,
           });
+        } else {
+          await phone.screenshot({ path: info.outputPath("ready.png") });
+          // A camera switch can leave the last status request failed.
+          await phone.route("**/status", (route) => route.abort());
+          await phone.evaluate(() =>
+            document.dispatchEvent(new Event("visibilitychange")),
+          );
+          await expect(phone.getByRole("alert")).toContainText("Can’t reach");
+          await expect(send).toBeEnabled();
+          await expect(send).toBeInViewport({ ratio: 1 });
+          await click(phone, "Send to PC");
+          await expect(phone.getByRole("alert")).toContainText(
+            "Send unconfirmed",
+          );
+          await expect(phone.getByAltText("Front preview")).toBeVisible();
+          await phone.unroute("**/status");
+          // Lose the response to a successful send. Status must recover it.
+          await phone.route(
+            "**/send",
+            async (route) => {
+              await route.fetch();
+              await route.abort();
+            },
+            { times: 1 },
+          );
         }
         await click(phone, "Send to PC");
         await expect(phone.getByText("Check your PC")).toBeVisible();
@@ -109,7 +161,7 @@ test("pair a phone, save two prints and stop the receiver", async ({
           timeout: 12000,
         });
         await page.getByLabel("Title").fill("Box " + n);
-        await expect(page.getByLabel("Color treatment")).toHaveValue("light");
+        await checkLight(page);
         if (!n) {
           await click(page, "Back");
           await page.getByAltText("Back of print").waitFor();
@@ -173,7 +225,7 @@ test("pair a phone, save two prints and stop the receiver", async ({
       await click(page, "Edit a copy");
       await expect(page.getByLabel("Title")).toHaveValue("Box 0 (copy)");
       await expect(page.getByLabel("Date or year")).toHaveValue("1940");
-      await expect(page.getByLabel("Color treatment")).toHaveValue("light");
+      await checkLight(page);
       await click(page, "Back");
       await expect(page.getByAltText("Back of print")).toBeVisible();
       await click(page, "Front");
@@ -209,7 +261,9 @@ test("continuous review advances on save and supports skipping a file", async ({
 }) => {
   await withArchive(page, async (base) => {
     await click(page, "Try a sample print");
-    await click(page, "Save & add next");
+    await expect(page.locator('button[type="submit"]')).toHaveCount(1);
+    await page.getByLabel("Add another after saving").check();
+    await click(page, "Save & next");
     await page
       .locator("input[multiple]")
       .setInputFiles([
@@ -223,6 +277,7 @@ test("continuous review advances on save and supports skipping a file", async ({
     await click(page, "Skip print");
     await click(page, "Skip without saving");
     await expect(page.getByLabel("Title")).toHaveValue("place");
+    await page.getByLabel("Finish after this print").check();
     await click(page, "Save & finish");
     await expect(page.getByText("3 saved locally.")).toBeVisible();
     const { prints } = await (await fetch(base + "/api/prints")).json();
@@ -287,7 +342,7 @@ test("phone crops a print on a table, reports missed edges and saves adjusted co
       await phone.goto(code);
       await send(table);
       await expect(page.getByText(/Auto crop applied/)).toBeVisible();
-      await expect(page.getByLabel("Color treatment")).toHaveValue("light");
+      await checkLight(page);
       await expect
         .poll(async () => {
           const [w, h] = await size();
@@ -356,6 +411,10 @@ test("phone crops a print on a table, reports missed edges and saves adjusted co
         })
         .toBeLessThan(15);
       await title.fill("Manual");
+      await click(page, "Enhance");
+      await page.getByRole("slider", { name: "Brightness" }).press("End");
+      await click(page, "Done");
+      await expect(page.getByText(/Custom adjustments/)).toBeVisible();
       await click(page, "Save & next");
       await expect(phone.getByText("2 saved on your PC")).toBeVisible({
         timeout: 10000,
@@ -379,6 +438,19 @@ test("phone crops a print on a table, reports missed edges and saves adjusted co
         expect(
           Math.abs(dim[0] - (print.title === "Manual" ? 720 : 840)),
         ).toBeLessThan(20);
+        if (print.title === "Manual") {
+          // The uniform wall starts at red 0x48. Brightness +100 lifts it by 64.
+          const red = await page.evaluate(async (url) => {
+            const image = new Image();
+            image.src = url;
+            await image.decode();
+            const ctx = document.createElement("canvas").getContext("2d");
+            ctx.drawImage(image, 0, 0, 1, 1);
+            return ctx.getImageData(0, 0, 1, 1).data[0];
+          }, path + "/scan");
+          expect(red).toBeGreaterThan(118);
+          expect(red).toBeLessThan(148);
+        }
       }
     });
   } finally {

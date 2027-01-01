@@ -1,70 +1,95 @@
 .handset {
   width: min(90%, 480px);
   margin: auto;
-  padding: 20px 0 36px;
+  padding-block: 18px max(20px, env(safe-area-inset-bottom));
 }
-.phone-brand,
-.phone-actions {
+.phone-brand {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-}
-.phone-brand {
-  margin-bottom: 32px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: clamp(14px, 3.2svh, 30px);
 }
 .phone-brand img {
-  width: 120px;
+  width: min(30vw, 120px);
+}
+.phone-brand .saved {
+  margin: 0;
+  gap: 4px;
+  color: #b1f3d6;
+}
+.handset h1 {
+  font-size: clamp(31px, 9vw, 42px);
+  text-wrap: balance;
 }
 .handset p {
-  margin: 14px 0 22px;
-}
-.side {
-  border-top: 1px solid var(--line);
-  padding-block: 14px 24px;
-  gap: 10px;
-}
-.side legend {
-  padding: 0 12px 0 0;
-  font-weight: 700;
-  font-size: 19px;
-}
-.side img {
-  width: 100%;
-  height: 26svh;
-  object-fit: contain;
-  background: #0b0b0e;
-  border-radius: 14px;
-}
-.phone-actions button {
-  padding: 10px;
-  gap: 7px;
-  flex: auto;
-  min-height: 52px;
-}
-.send {
-  padding-bottom: max(14px, env(safe-area-inset-bottom));
-}
-.handset:has(.side + .side img) .side {
-  padding-block: 6px 14px;
-}
-.handset:has(.side + .side img) .side img {
-  height: clamp(120px, 18svh, 220px);
-}
-.handset:has(.side + .side img) .phone-brand {
-  margin-bottom: 12px;
-}
-.handset:has(.side + .side img) h1 + p:not(.saved),
-.handset:has(.side + .side img) .saved + p {
-  display: none;
-}
-.send button {
-  width: 100%;
-  font-size: 18px;
-}
-.handset .saved {
-  margin-top: 14px;
+  margin: 12px 0 20px;
 }
 .handset > small {
   margin-top: 18px;
+}
+.handset .primary {
+  font-size: 18px;
+  min-height: 56px;
+  gap: 10px;
+}
+.handset :is(.phone-capture, .phone-send) {
+  gap: 10px;
+}
+.phone-actions,
+.phone-previews {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+.phone-previews {
+  margin-block: 16px;
+}
+.phone-actions button {
+  padding-inline: 6px;
+  gap: 6px;
+  min-height: 48px;
+}
+.phone-side img {
+  display: block;
+  background: #0b0b0e;
+  width: 100%;
+  height: clamp(148px, 100svh - 370px, 48svh);
+  object-fit: contain;
+  border-radius: 14px;
+}
+.phone-side:not(:only-child) img {
+  height: clamp(126px, 100svh - 390px, 32svh);
+}
+.phone-side button {
+  width: 100%;
+}
+.handset .phone-send p {
+  margin: 0;
+}
+@media (max-height: 480px) {
+  .phone-brand {
+    margin: 0 0 4px;
+    padding: 0;
+    border: 0;
+  }
+  .phone-brand img,
+  .phone-brand small:not(.saved) {
+    display: none;
+  }
+  .handset h1 {
+    font-size: 26px;
+  }
+  .handset {
+    padding-top: 8px;
+  }
+  .phone-previews {
+    margin-block: 8px;
+  }
+  .phone-side img {
+    height: 35svh;
+  }
 }

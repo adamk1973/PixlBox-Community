@@ -28,30 +28,50 @@ test("preview, apply and download restored colors without changing the original"
     await page.goto(origin);
     await button("Try a sample print").click();
     await page.getByLabel("Title").fill("Colorado test");
-    await expect(compare.locator("img")).toHaveCount(2);
+    const editor = page.getByRole("dialog", { name: "Enhance", exact: true });
+    const adjust = button("Enhance");
+    const visual = editor.locator("canvas");
+    const pixels = () => visual.evaluate((c) => c.toDataURL("image/png"));
+    const slider = (name) => editor.getByRole("slider", { name, exact: true });
+    await adjust.click();
     await expect(treatment).toHaveValue("natural");
-    await compare.click();
-    await expect(dialog.getByRole("img")).toHaveCount(2);
-    await dialog
-      .getByRole("img")
-      .evaluateAll((images) => Promise.all(images.map((img) => img.decode())));
-    expect(await dialog.evaluate((d) => d.scrollWidth <= d.clientWidth)).toBe(
+    await expect(button("Done")).toBeEnabled();
+    await expect(editor.getByRole("slider")).toHaveCount(7);
+    await expect.poll(() => visual.evaluate((c) => c.width > 300)).toBe(true);
+    const originalView = await pixels();
+    await slider("Brightness").press("End");
+    await expect.poll(pixels).not.toBe(originalView);
+    await button("Before").click();
+    await expect.poll(pixels).toBe(originalView);
+    await button("After").click();
+    await expect.poll(pixels).not.toBe(originalView);
+    await button("Reset sliders").click();
+    await expect.poll(pixels).toBe(originalView);
+    await treatment.selectOption("restore");
+    await slider("Contrast").press("PageUp");
+    await expect(button("Done")).toBeEnabled();
+    expect(await editor.evaluate((d) => d.scrollWidth <= d.clientWidth)).toBe(
       true,
     );
-    await page.screenshot({ path: info.outputPath("restoration.png") });
+    await page.screenshot({ path: info.outputPath("enhance.png") });
     await page.keyboard.press("Escape");
-    await expect(compare).toBeFocused();
-    await expect(treatment).toHaveValue("natural");
+    await expect(adjust).toBeFocused();
     await button("Rotate").click();
-    await compare.click();
-    await button("Use restored colors").click();
-    await expect(treatment).toHaveValue("restore");
-    await button("Restored colors").click();
-    await button("Use original colors").click();
+    await adjust.click();
     await expect(treatment).toHaveValue("natural");
+    await expect(slider("Contrast")).toHaveValue("0");
     await treatment.selectOption("color-negative");
-    await expect(compare).toHaveCount(0);
+    await expect(button("Done")).toBeEnabled();
     await treatment.selectOption("restore");
+    await slider("Brightness").press("PageUp");
+    await slider("Sharpness").press("PageUp");
+    await button("Done").click();
+    await expect(page.getByText(/Custom adjustments/)).toBeVisible();
+    await adjust.click();
+    await expect(treatment).toHaveValue("restore");
+    await expect(slider("Brightness")).toHaveValue("20");
+    await editor.getByRole("button", { name: "Cancel" }).click();
+    await expect(editor).toHaveCount(0);
     await button("Save print").click();
     await page.getByText("Colorado test", { exact: true }).click();
     const url = await page

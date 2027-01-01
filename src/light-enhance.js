@@ -37,7 +37,11 @@ export function enhancePixels(data, width, height) {
   }
 }
 
-export async function lightEnhance(canvas) {
+export function lightEnhance(canvas) {
+  return processStrips(canvas, enhancePixels);
+}
+
+export async function processStrips(canvas, apply) {
   const { width, height } = canvas,
     ctx = canvas.getContext("2d");
   const halo = 16,
@@ -55,7 +59,7 @@ export async function lightEnhance(canvas) {
         (top + rows - halo) * stride,
         (top + rows) * stride,
       );
-    enhancePixels(block.data, width, block.height);
+    apply(block.data, width, block.height);
     ctx.putImageData(block, 0, y - top, 0, top, width, rows);
     if (bottom) await new Promise((resolve) => setTimeout(resolve, 0));
   }

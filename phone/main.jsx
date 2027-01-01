@@ -1,6 +1,14 @@
 import React, { useEffect, useState, useRef } from "react";
 import { createRoot } from "react-dom/client";
-import { Camera, Check, Send, ImagePlus } from "lucide-react";
+import {
+  Camera,
+  Check,
+  Send,
+  ImagePlus,
+  Plus,
+  RotateCcw,
+  Trash2,
+} from "lucide-react";
 import { chacha20poly1305 } from "@noble/ciphers/chacha.js";
 import { bytesToHex, hexToBytes } from "@noble/ciphers/utils.js";
 import { useAsyncAction } from "../src/useAsyncAction.js";
@@ -54,32 +62,35 @@ async function seal(front, back, id) {
   if (back) bytes.set(new Uint8Array(await back.arrayBuffer()), 4 + front.size);
   return chacha20poly1305(hexToBytes(pair.key), hexToBytes(id)).encrypt(bytes);
 }
-function Side({ label, file, select, disabled }) {
-  const camera = useRef(),
-    library = useRef();
+function Preview({ label, file, paired, edit }) {
   const [url, setUrl] = useState("");
   useEffect(() => {
-    if (!file) {
-      setUrl("");
-      return;
-    }
     const next = URL.createObjectURL(file);
     setUrl(next);
     return () => URL.revokeObjectURL(next);
   }, [file]);
+  return (
+    <div className="phone-side">
+      {url && <img src={url} alt={label + " preview"} />}
+      {paired && (
+        <button className="plain" onClick={edit}>
+          Edit {label.toLowerCase()}
+        </button>
+      )}
+    </div>
+  );
+}
+
+function Capture({ label, choose, busy, cancel, remove }) {
+  const camera = useRef(),
+    library = useRef();
   function change(e) {
-    const input = e.target,
-      value = input.files[0];
-    input.value = "";
-    if (value) select(value);
+    const file = e.target.files[0];
+    e.target.value = "";
+    if (file) choose(file);
   }
   return (
-    <fieldset disabled={disabled} className="side">
-      <legend>
-        {label}
-        {label === "Back" && " (optional)"}
-      </legend>
-      {url && <img src={url} alt={label + " preview"} />}
+    <fieldset disabled={busy} className="phone-capture">
       <input
         hidden
         type="file"
@@ -97,24 +108,21 @@ function Side({ label, file, select, disabled }) {
         ref={library}
         onChange={change}
       />
-      <div className="phone-actions">
-        <button
-          className={file ? "" : "primary"}
-          onClick={() => camera.current.click()}
-        >
-          <Camera />
-          {file ? "Retake" : "Take photo"}
-        </button>
-        <button onClick={() => library.current.click()}>
-          <ImagePlus />
-          Choose
-        </button>
-      </div>
-      {file && label === "Back" && (
-        <button className="plain" onClick={() => select(null)}>
+      <button className="primary" onClick={() => camera.current.click()}>
+        <Camera />
+        Take photo
+      </button>
+      <button className="plain" onClick={() => library.current.click()}>
+        <ImagePlus />
+        Choose from photos
+      </button>
+      {remove && (
+        <button className="plain" onClick={remove}>
+          <Trash2 />
           Remove back
         </button>
       )}
+      {cancel && <button onClick={cancel}>Cancel</button>}
     </fieldset>
   );
 }
@@ -126,90 +134,151 @@ function Scanner() {
     [waiting, setWaiting] = useState(false);
   const [saved, setSaved] = useState(0),
     [problem, setProblem] = useState("");
+  const [editing, setEditing] = useState("");
   const { busy, error, setError, run } = useAsyncAction();
+  const review = front && !editing;
+  const title = !connected
+    ? "Connecting to your PC…"
+    : waiting
+      ? "Check your PC"
+      : editing === "Back"
+        ? back
+          ? "Edit the back"
+          : "Add the back"
+        : editing
+          ? "Retake the front"
+          : review
+            ? back
+              ? "Both sides"
+              : "Check your photo"
+            : saved
+              ? "Next print"
+              : "Scan a print";
+  const heading = useRef(null);
   useEffect(() => {
-    if (!pair) return;
-    let current = true,
-      timer;
+    heading.current?.focus({ preventScroll: true });
+    window.scrollTo(0, 0);
+  }, [title]);
+
+  function update(result) {
+    setConnected(true);
+    setProblem("");
+    if (result.state === "waiting") {
+      if (result.pending) setId(result.pending);
+      setEditing("");
+      setWaiting(true);
+      setError("");
+    } else if (result.state === "saved" || result.state === "skipped") {
+      setWaiting(false);
+      setId("");
+      setEditing("");
+      if (result.state === "saved") {
+        setSaved((n) => n + 1);
+        setFront(null);
+        setBack(null);
+        setError("");
+      } else {
+        setError("The PC skipped this print. Retake it or send it again.");
+      }
+    }
+  }
+  useEffect(() => {
+    if (!pair || busy) return;
+    let timer,
+      version = 0;
     async function poll() {
+      clearTimeout(timer);
+      const check = ++version;
+      if (document.hidden) return;
       try {
         const result = await request(connected ? "status" : "join", id);
-        if (!current) return;
-        setProblem("");
-        setConnected(true);
-        if (result.state === "waiting") {
-          setId(result.pending || id);
-          setWaiting(true);
-        } else if (result.state === "saved" || result.state === "skipped") {
-          setWaiting(false);
-          setId("");
-          if (result.state === "saved") {
-            setSaved((n) => n + 1);
-            setFront(null);
-            setBack(null);
-            setError("");
-            window.scrollTo(0, 0);
-          } else
-            setError(
-              "The PC skipped this print. Choose another photo or send it again.",
-            );
-        }
+        if (check === version) update(result);
       } catch (e) {
-        if (current)
+        if (check === version)
           setProblem(
             e instanceof TypeError || e.name === "TimeoutError"
-              ? "Session ended or connection lost. Check the PC and Wi-Fi before sending another print."
+              ? "Can’t reach your PC. Check Wi-Fi and keep the scan session open."
               : e.message,
           );
       }
-      if (current) timer = setTimeout(poll, waiting ? 1200 : 4000);
+      if (check === version) timer = setTimeout(poll, waiting ? 1200 : 4000);
     }
+    // The camera can suspend the tab. Discard old checks and reconnect on return.
+    document.addEventListener("visibilitychange", poll);
     poll();
     return () => {
-      current = false;
+      version++;
       clearTimeout(timer);
+      document.removeEventListener("visibilitychange", poll);
     };
-  }, [connected, id, waiting]);
-  function choose(set, file) {
+  }, [connected, id, waiting, busy]);
+
+  function edit(side) {
+    setEditing(side);
+    setError("");
+  }
+  function choose(file) {
     run(async () => {
-      if (file) {
-        if (
-          !["image/png", "image/jpeg", "image/webp"].includes(file.type) ||
-          file.size > 32 * 1024 * 1024
-        )
-          throw new Error(
-            "Choose a JPEG, PNG or WebP up to 32 MiB. For HEIC, switch your camera to JPEG.",
-          );
-        const url = URL.createObjectURL(file);
-        try {
-          const photo = new Image();
-          photo.src = url;
-          await photo.decode();
-          if (photo.naturalWidth * photo.naturalHeight > 64000000)
-            throw new Error("Choose an image under 64 megapixels.");
-        } finally {
-          URL.revokeObjectURL(url);
-        }
+      if (
+        !["image/png", "image/jpeg", "image/webp"].includes(file.type) ||
+        !file.size ||
+        file.size > 32 * 1024 * 1024
+      )
+        throw new Error(
+          "Choose a JPEG, PNG or WebP up to 32 MiB. For HEIC, switch your camera to JPEG.",
+        );
+      const url = URL.createObjectURL(file);
+      try {
+        const photo = new Image();
+        photo.src = url;
+        await photo.decode().catch(() => {
+          throw new Error("Could not open this photo. Try another shot.");
+        });
+        if (photo.naturalWidth * photo.naturalHeight > 64000000)
+          throw new Error("Choose an image under 64 megapixels.");
+      } finally {
+        URL.revokeObjectURL(url);
       }
       setId("");
-      set(file);
+      if (editing === "Back") setBack(file);
+      else setFront(file);
+      setEditing("");
     });
   }
   function send() {
     run(async () => {
       const transfer = id || random(12);
       setId(transfer);
-      const data = await seal(front, back, transfer);
-      await request("send", transfer, data);
-      setWaiting(true);
-      window.scrollTo(0, 0);
+      try {
+        // A failed background check must not block Send. On retry, ask about
+        // the same transfer first in case only the response was lost.
+        if (problem || id) {
+          const status = await request("status", transfer);
+          if (status.state !== "ready") return update(status);
+        }
+        const data = await seal(front, back, transfer);
+        update(await request("send", transfer, data));
+      } catch (e) {
+        if (e instanceof TypeError || e.name === "TimeoutError")
+          throw new Error(
+            "Send unconfirmed. Keep this page open, check your PC and Wi-Fi, then try again.",
+          );
+        throw e;
+      }
     });
   }
   return (
     <main className="handset">
       <div className="phone-brand">
         <img src={logo} alt="PixlBox" />
-        <small>Phone scanner</small>
+        {saved > 0 ? (
+          <small className="saved" role="status">
+            <Check />
+            {saved} saved on your PC
+          </small>
+        ) : (
+          <small>Phone scanner</small>
+        )}
       </div>
       {!pair ? (
         <p>
@@ -217,63 +286,90 @@ function Scanner() {
         </p>
       ) : (
         <>
-          {problem && <p role="alert">{problem}</p>}
-          {!connected ? (
-            <p role="status">Connecting to your PC…</p>
-          ) : waiting ? (
-            <section role="status">
-              <h1>Check your PC</h1>
-              <p>
-                Review the print there and choose Save &amp; next. Keep this
-                page open for your next photo.
+          <h1 ref={heading} tabIndex={-1}>
+            {title}
+          </h1>
+          {(!connected || waiting) && problem && <p role="alert">{problem}</p>}
+          {connected &&
+            (waiting ? (
+              <p role="status">
+                Review the print on your PC and choose <b>Save &amp; next</b>.
+                Keep this page open for your next photo.
               </p>
-            </section>
-          ) : (
-            <>
-              <h1>{saved ? "Next print" : "Scan a print"}</h1>
-              {saved > 0 && (
-                <p className="saved" role="status">
-                  <Check />
-                  {saved} saved on your PC
-                </p>
-              )}
-              <p>
-                Lay the print on a plain, contrasting surface. Leave a little
-                space around all four edges so your PC can crop it.
-              </p>
-              <Side
-                label="Front"
-                file={front}
-                select={(file) => choose(setFront, file)}
-                disabled={busy}
-              />
-              {front && (
-                <Side
-                  label="Back"
-                  file={back}
-                  select={(file) => choose(setBack, file)}
-                  disabled={busy}
-                />
-              )}
-              <div className="send">
-                {error && <p role="alert">{error}</p>}
-                {front && (
-                  <button
-                    className="primary"
-                    disabled={busy || !!problem}
-                    onClick={send}
-                  >
+            ) : review ? (
+              <>
+                <fieldset disabled={busy} className="phone-previews">
+                  <Preview
+                    label="Front"
+                    file={front}
+                    paired={!!back}
+                    edit={() => edit("Front")}
+                  />
+                  {back && (
+                    <Preview
+                      label="Back"
+                      file={back}
+                      paired
+                      edit={() => edit("Back")}
+                    />
+                  )}
+                </fieldset>
+                <fieldset className="phone-send" disabled={busy}>
+                  {(error || problem) && !busy && (
+                    <p role="alert">{error || problem}</p>
+                  )}
+                  <button className="primary" onClick={send}>
                     <Send />
-                    {busy ? (id ? "Sending…" : "Checking…") : "Send to PC"}
+                    {busy ? "Sending…" : "Send to PC"}
                   </button>
+                  {!back && (
+                    <div className="phone-actions">
+                      <button onClick={() => edit("Front")}>
+                        <RotateCcw />
+                        Retake
+                      </button>
+                      <button onClick={() => edit("Back")}>
+                        <Plus />
+                        Add back
+                      </button>
+                    </div>
+                  )}
+                </fieldset>
+                <small>
+                  Check the crop and colors on your PC before saving.
+                </small>
+              </>
+            ) : (
+              <>
+                <p>
+                  {editing === "Back"
+                    ? "Photograph any handwriting on the back. Both sides will travel together."
+                    : "Place the print on a plain surface. Leave a little space around all four edges for cropping."}
+                </p>
+                {busy && <p role="status">Checking photo…</p>}
+                {(error || problem) && !busy && (
+                  <p role="alert">{error || problem}</p>
                 )}
-              </div>
-            </>
-          )}
-          <small>
-            Only the photos you send go to the paired computer. Finish the
-            session on your PC.
-          </small>
+                <Capture
+                  label={editing || "Front"}
+                  choose={choose}
+                  busy={busy}
+                  cancel={front && (() => edit(""))}
+                  remove={
+                    editing === "Back" &&
+                    back &&
+                    (() => {
+                      setId("");
+                      setBack(null);
+                      edit("");
+                    })
+                  }
+                />
+                {!editing && (
+                  <small>Only photos you send go to the paired PC.</small>
+                )}
+              </>
+            ))}
         </>
       )}
     </main>

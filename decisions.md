@@ -95,3 +95,11 @@
 **Why** — A photo viewer should be enough to browse exported pictures. Distinguish a verified folder from a download request and a complete SQLite backup.
 
 **Alternatives considered** — Immich alone requires external setup. Local deletion cannot free hosted storage. The Cloud edition handles its own verified cleanup.
+
+## 2026-12-31 | A front is enough
+
+**What** — Offer one primary action after each capture. Retain an explicit send and a single save after PC review. Keep the seven fine adjustments inside Enhance with the presets. Reuse the existing Interior-derived feedback hook and native controls in phone/main.jsx, src/main.jsx and src/Enhance.jsx (MIT, revision b6b272307464ba79db7183cee0515846d7eb1f9c in src/useAsyncAction.js, public/INTERIOR-LICENSE.txt). No new source copied or animation dependencies.
+
+**Why** — A failed connection check could disable sending while the warning was off screen. Showing both sets of pickers made a back look required. Users need to see the effect of corrections before committing a scan.
+
+**Alternatives considered** — Sending automatically after capture would remove the chance to retake or add handwriting. Separate save buttons and permanent slider panels crowded the editor. Preserve a single decision at each step, and use a fresh check and the same transfer ID on retry.

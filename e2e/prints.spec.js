@@ -41,7 +41,9 @@ test("local print workflow, failure and retry", async ({ page }, info) => {
     await expect(page.getByAltText("Front of print")).toBeVisible();
     await click("Auto crop");
     await click("Rotate");
+    await click("Enhance");
     await page.getByLabel("Color treatment").selectOption("restore");
+    await click("Done");
     await page.getByLabel("Title").fill("At the fair");
     await page.getByLabel("Date or year").fill("1941");
     await page.getByLabel("Notes").fill("Vermont");

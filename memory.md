@@ -57,3 +57,7 @@ The session tests cover a framed public sample, a missed outline, keyboard and p
 ## 2026-12-31 | Save to computer
 
 The archive offers a folder for ordinary photo viewers and a ZIP for other browsers. Photos uses matching numbered names, Originals contains original fronts, and Photo notes.txt holds the descriptions. Folder writes compare re-read bytes with the source and refuse stale versions. Immich remains in Advanced options. Tests cover filtered results, a mid-export conflict, retry, real browser file handles and ZIP contents. Community has no Cloud quota and does not delete after export.
+
+## 2026-12-31 | Front-first phone scanning and Enhance
+
+Take photo leads directly to a front preview with Send to PC. Add back and Retake are secondary. Status checks resume when the camera closes. Allow explicit retries even when the last check failed and reconcile the same transfer before resending. Save confirmation still comes from the archive. The PC has a single submit per print, with optional file batch behavior. Choose Enhance for presets, live Before/After, seven local adjustments and Reset sliders. Edit a copy starts again from the original. Tests use public samples, temporary archives and emulated handset sizes. Retest the native camera, Wi-Fi interruption and resumption on physical phones. The local HTTP limitation remains.

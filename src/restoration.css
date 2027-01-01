@@ -8,16 +8,6 @@
 .compare-trigger > svg:last-child {
   margin-left: auto;
 }
-.color-samples {
-  display: flex;
-  gap: 3px;
-}
-.color-samples img {
-  width: 48px;
-  height: 38px;
-  object-fit: cover;
-  border-radius: 4px;
-}
 .compare-dialog {
   width: min(94vw, 1180px);
   max-width: 96vw;
@@ -89,8 +79,5 @@
   .compare-trigger {
     gap: 7px;
     padding-inline: 8px;
-  }
-  .color-samples img {
-    width: 38px;
   }
 }

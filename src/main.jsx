@@ -29,6 +29,8 @@ import {
   hasCrop,
 } from "./imaging.js";
 import { CropEditor } from "./CropEditor.jsx";
+import { Enhance } from "./Enhance.jsx";
+import { hasAdjustments } from "./adjustments.js";
 import { useAsyncAction } from "./useAsyncAction.js";
 import { preparePrint, openImage, api } from "./client.js";
 import { Import, Export } from "./Transfer.jsx";
@@ -99,6 +101,8 @@ function Editor({ print, ai, ollama, close, saved, moved, session, editCopy }) {
   const [triedCrop, setTriedCrop] = useState(automatic);
   const [turns, setTurns] = useState(0);
   const [enhance, setEnhance] = useState(automatic ? "light" : "natural");
+  const [adjustments, setAdjustments] = useState({});
+  const [alternate, setAlternate] = useState(false);
   const [preview, setPreview] = useState(null);
   const [fault, setFault] = useState("");
   const [suggestion, setSuggestion] = useState("");
@@ -108,11 +112,23 @@ function Editor({ print, ai, ollama, close, saved, moved, session, editCopy }) {
   const scanPreview = usePreview(preview?.scan),
     reverse = usePreview(back);
   const hasBack = !!back || print.hasBack;
-  const edit = { corners: crop, turns, enhance };
+  const edit = { corners: crop, turns, enhance, adjustments };
   const h = useRef();
   const discard = useRef();
   const cropped = hasCrop(crop);
-  const adjusted = cropped || turns !== 0 || enhance !== "natural";
+  const custom = hasAdjustments(adjustments);
+  const saveLabel = session
+    ? alternate
+      ? "Save & finish"
+      : "Save & next"
+    : alternate
+      ? "Save & next"
+      : print.copy
+        ? "Save copy"
+        : isNew
+          ? "Save print"
+          : "Save changes";
+  const adjusted = cropped || turns !== 0 || enhance !== "natural" || custom;
   const dirty = !!(
     back ||
     adjusted ||
@@ -155,7 +171,7 @@ function Editor({ print, ai, ollama, close, saved, moved, session, editCopy }) {
     return () => {
       current = false;
     };
-  }, [turns, enhance, crop]);
+  }, [turns, enhance, crop, adjustments]);
   const src =
     side === "back"
       ? back
@@ -166,7 +182,7 @@ function Editor({ print, ai, ollama, close, saved, moved, session, editCopy }) {
         : filePath(print, "scan");
   function save(e) {
     e.preventDefault();
-    const alternate = e.nativeEvent.submitter?.value === "alternate";
+    if (isNew && !preview) return;
     setWorking("save");
     run(async () => {
       if (!title.trim()) throw new Error("Give the print a title.");
@@ -271,15 +287,7 @@ function Editor({ print, ai, ollama, close, saved, moved, session, editCopy }) {
             className="primary"
             disabled={busy || notes.length > 8000 || (isNew && !preview)}
           >
-            {busy && working === "save"
-              ? "Saving…"
-              : session
-                ? "Save & next"
-                : isNew
-                  ? print.copy
-                    ? "Save copy"
-                    : "Save print"
-                  : "Save changes"}
+            {busy && working === "save" ? "Saving…" : saveLabel}
           </button>
         </div>
         {error && <p role="alert">{error}</p>}
@@ -351,7 +359,7 @@ function Editor({ print, ai, ollama, close, saved, moved, session, editCopy }) {
             )}
           </fieldset>
           <PrintPreview src={src} side={side} fault={fault} />
-          {isNew && side === "front" && preview && (triedCrop || cropped) && (
+          {isNew && side === "front" && preview && (triedCrop || adjusted) && (
             <p className="crop-result" role="status">
               {cropped
                 ? crop === print.corners
@@ -360,7 +368,10 @@ function Editor({ print, ai, ollama, close, saved, moved, session, editCopy }) {
                 : "Full photo"}
               {enhance === "light" && " · Light enhancement applied"}
               {enhance === "restore" && " · Colors restored"}
-              {!cropped && !detected && (
+              {enhance === "color-negative" && " · Color negative"}
+              {enhance === "bw-negative" && " · B&W negative"}
+              {custom && " · Custom adjustments"}
+              {triedCrop && !cropped && !detected && (
                 <span>
                   {" "}
                   No clear edges found. Use Adjust crop to mark the corners.
@@ -400,18 +411,15 @@ function Editor({ print, ai, ollama, close, saved, moved, session, editCopy }) {
                 >
                   <RotateCw /> Rotate
                 </button>
-                <select
-                  aria-label="Color treatment"
-                  value={enhance}
+                <Enhance
+                  image={print.small}
+                  edit={edit}
                   disabled={busy}
-                  onChange={(e) => setEnhance(e.target.value)}
-                >
-                  <option value="natural">Natural</option>
-                  <option value="light">Light enhance</option>
-                  <option value="restore">Restore faded colors</option>
-                  <option value="color-negative">Color negative</option>
-                  <option value="bw-negative">B&amp;W negative</option>
-                </select>
+                  onApply={(preset, values) => {
+                    setEnhance(preset);
+                    setAdjustments(values);
+                  }}
+                />
               </>
             )}
             {!isNew && (
@@ -441,13 +449,8 @@ function Editor({ print, ai, ollama, close, saved, moved, session, editCopy }) {
               </>
             )}
           </div>
-          {side === "front" && (
-            <Restoration
-              print={print}
-              edit={edit}
-              onTreatment={setEnhance}
-              disabled={busy}
-            />
+          {!isNew && side === "front" && (
+            <Restoration print={print} disabled={busy} />
           )}
         </section>
         <fieldset disabled={busy}>
@@ -550,13 +553,14 @@ function Editor({ print, ai, ollama, close, saved, moved, session, editCopy }) {
             <p role="alert">Shorten your notes to 8,000 characters.</p>
           )}
           {isNew && !session?.phone && !print.copy && (
-            <button
-              type="submit"
-              value="alternate"
-              disabled={busy || notes.length > 8000 || !preview}
-            >
-              {session ? "Save & finish" : "Save & add next"} <ArrowRight />
-            </button>
+            <label className="carry">
+              <input
+                type="checkbox"
+                checked={alternate}
+                onChange={(e) => setAlternate(e.target.checked)}
+              />
+              {session ? "Finish after this print" : "Add another after saving"}
+            </label>
           )}
           {isNew && !session && (
             <button className="plain cancel" type="button" onClick={leave}>

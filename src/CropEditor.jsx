@@ -24,8 +24,16 @@ export function rotateCorners(points, turns) {
 
 export function CropEditor({ image, corners, turns, disabled, onApply }) {
   const modal = useRef(null);
+  const trigger = useRef(null);
   const canvas = useRef(null);
-  const [draft, setDraft] = useState(null);
+  const [draft, renderDraft] = useState(null);
+  // Pointer moves can be batched until after a keypress or Apply. Keep the
+  // latest complete set of corners for those events, even between frames.
+  const latest = useRef(null);
+  function setDraft(points) {
+    latest.current = points;
+    renderDraft(points);
+  }
   const width = turns % 2 ? image.height : image.width;
   const height = turns % 2 ? image.width : image.height;
   const open = !!draft;
@@ -41,7 +49,7 @@ export function CropEditor({ image, corners, turns, disabled, onApply }) {
   }, [open, image, width, height, turns]);
 
   function move(i, x, y) {
-    const next = draft.map((p, index) =>
+    const next = latest.current.map((p, index) =>
       i === index ? [clamp(x), clamp(y)] : p,
     );
     if (validQuad(next)) setDraft(next);
@@ -53,6 +61,7 @@ export function CropEditor({ image, corners, turns, disabled, onApply }) {
   return (
     <>
       <button
+        ref={trigger}
         type="button"
         disabled={disabled}
         aria-haspopup="dialog"
@@ -65,7 +74,10 @@ export function CropEditor({ image, corners, turns, disabled, onApply }) {
         ref={modal}
         aria-labelledby="crop-title"
         aria-describedby="crop-help"
-        onClose={() => setDraft(null)}
+        onClose={() => {
+          setDraft(null);
+          trigger.current?.focus({ preventScroll: true });
+        }}
       >
         {draft && (
           <>
@@ -134,8 +146,8 @@ export function CropEditor({ image, corners, turns, disabled, onApply }) {
                       const pixels = e.shiftKey ? 10 : 1;
                       move(
                         i,
-                        x + (step[0] * pixels) / width,
-                        y + (step[1] * pixels) / height,
+                        latest.current[i][0] + (step[0] * pixels) / width,
+                        latest.current[i][1] + (step[1] * pixels) / height,
                       );
                     }}
                   />
@@ -158,7 +170,7 @@ export function CropEditor({ image, corners, turns, disabled, onApply }) {
                 className="primary"
                 disabled={disabled}
                 onClick={() => {
-                  onApply(rotateCorners(draft, 4 - turns));
+                  onApply(rotateCorners(latest.current, 4 - turns));
                   close();
                 }}
               >
