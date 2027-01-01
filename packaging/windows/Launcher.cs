@@ -7,8 +7,16 @@ using System.Windows.Forms;
 
 internal static class Launcher {
     const string Title = "PixlBox Community";
-    const string Url = "http://127.0.0.1:4378/";
+#if STORE
+    const string Port = "4379";
+    const string Prefix = @"Local\PixlBox.Community.Store.";
+    const Environment.SpecialFolder Root = Environment.SpecialFolder.UserProfile;
+#else
+    const string Port = "4378";
     const string Prefix = @"Local\PixlBox.Community.";
+    const Environment.SpecialFolder Root = Environment.SpecialFolder.LocalApplicationData;
+#endif
+    const string Url = "http://127.0.0.1:" + Port + "/";
     static void Open() {
         try { Process.Start(new ProcessStartInfo(Url) { UseShellExecute = true }); }
         catch { MessageBox.Show("Open " + Url + " in your web browser.", Title); }
@@ -45,6 +53,11 @@ internal static class Launcher {
         };
         info.EnvironmentVariables.Remove("NODE_OPTIONS");
         info.EnvironmentVariables.Remove("NODE_PATH");
+        string home = Environment.GetFolderPath(Root);
+        if (String.IsNullOrEmpty(home)) throw new IOException("Windows user folder unavailable.");
+        string data = Path.Combine(home, Title, "Data");
+        info.EnvironmentVariables["PIXLBOX_DESKTOP_DATA"] = data;
+        info.EnvironmentVariables["PIXLBOX_DESKTOP_PORT"] = Port;
         using (var child = Process.Start(info))
         using (var tray = new NotifyIcon())
         using (var menu = new ContextMenuStrip())
@@ -53,10 +66,9 @@ internal static class Launcher {
             try {
                 var ready = child.StandardOutput.ReadLineAsync();
                 if (!ready.Wait(15000) || ready.Result != "ready" || child.HasExited)
-                    throw new Exception("PixlBox could not open the local archive. Check that port 4378 is free and the data folder is writable.");
+                    throw new Exception("PixlBox could not open the local archive. Check that port " + Port + " is free and the data folder is writable.");
                 menu.Items.Add("Open archive", null, (s,e) => Open());
-                menu.Items.Add("Open data folder", null, (s,e) => Process.Start("explorer.exe", "\"" +
-                    Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),Title,"Data") + "\""));
+                menu.Items.Add("Open data folder", null, (s,e) => Process.Start("explorer.exe", "\"" + data + "\""));
                 menu.Items.Add("Quit PixlBox", null, (s,e) => Application.ExitThread());
                 tray.Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
                 tray.Text = Title;

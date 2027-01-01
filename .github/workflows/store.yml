@@ -1,0 +1,49 @@
+name: Microsoft Store package
+on:
+  workflow_dispatch:
+    inputs:
+      rehearsal:
+        description: Use a test identity and discard the package
+        type: boolean
+        default: true
+      version:
+        description: Four-part Store version ending in .0
+        type: string
+        default: '1.0.0.0'
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-2025
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - name: Validate, package and compare extracted files
+        env:
+          STORE_IDENTITY_NAME: ${{ vars.STORE_IDENTITY_NAME }}
+          STORE_PUBLISHER: ${{ vars.STORE_PUBLISHER }}
+          STORE_PUBLISHER_DISPLAY_NAME: ${{ vars.STORE_PUBLISHER_DISPLAY_NAME }}
+          PACKAGE_VERSION: ${{ inputs.version }}
+          REHEARSAL: ${{ inputs.rehearsal }}
+        run: ./packaging/store/build.ps1 -Version $env:PACKAGE_VERSION -Rehearsal:($env:REHEARSAL -eq 'true')
+      - run: ./packaging/store/test.ps1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: inputs.rehearsal == false
+        with:
+          name: store-msix-x64
+          path: packaging/store/output/*-Store-*.msix
+          if-no-files-found: error
+          retention-days: 7

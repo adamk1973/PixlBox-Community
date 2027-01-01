@@ -1,5 +1,5 @@
 # Run on a clean Windows checkout after npm ci and npm run build.
-param([switch]$Prepare)
+param([switch]$Prepare, [switch]$Store)
 $ErrorActionPreference = 'Stop'
 $root=(Resolve-Path "$PSScriptRoot\..\..").Path
 Set-Location -LiteralPath $PSScriptRoot
@@ -27,9 +27,11 @@ using System.Reflection;
 [assembly: AssemblyFileVersion("$numericVersion")]
 [assembly: AssemblyInformationalVersion("$productVersion")]
 "@ | Set-Content -LiteralPath $metadata -Encoding utf8
-    & "$env:SystemRoot\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /platform:x64 /win32icon:PixlBox.ico /out:payload\PixlBox.exe /reference:System.Windows.Forms.dll /reference:System.Drawing.dll Launcher.cs $metadata
+    $variant=if ($Store) {'/define:STORE'} else {'/define:DESKTOP'}
+    & "$env:SystemRoot\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo $variant /target:winexe /platform:x64 /win32icon:PixlBox.ico /out:payload\PixlBox.exe /reference:System.Windows.Forms.dll /reference:System.Drawing.dll Launcher.cs $metadata
     if ($LASTEXITCODE) {throw 'Failed to compile launcher'}
 } finally { Remove-Item -LiteralPath $metadata -ErrorAction SilentlyContinue }
+if ($Store) {return}
 $base=(Resolve-Path payload).Path
 $lines=foreach($item in Get-ChildItem -LiteralPath $base -File -Recurse) {
     'Delete "$INSTDIR\' + $item.FullName.Substring($base.Length+1) + '"'
