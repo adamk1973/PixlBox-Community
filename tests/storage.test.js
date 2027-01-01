@@ -21,9 +21,15 @@ import { archive } from "../server.js";
 
 const front = readFileSync("public/place.jpg");
 const back = readFileSync("public/cover.jpg");
+const servers = new Map();
 function folder(t) {
   const directory = mkdtempSync(join(tmpdir(), "pixlbox-storage-"));
-  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  // Windows refuses to remove an archive that is still open.
+  t.after(async () => {
+    if (servers.has(directory))
+      await new Promise((resolve) => servers.get(directory).close(resolve));
+    rmSync(directory, { recursive: true, force: true, maxRetries: 4 });
+  });
   return directory;
 }
 // The single-table file written by the v0.1.0-alpha.1 release.
@@ -186,7 +192,7 @@ test("the server reports update progress, then returns deleted space to the disk
   const size = statSync(file).size;
   const server = archive({ directory }).listen(0, "127.0.0.1");
   await once(server, "listening");
-  t.after(() => new Promise((resolve) => server.close(resolve)));
+  servers.set(directory, server);
   const base = "http://127.0.0.1:" + server.address().port + "/api/";
   const post = (path, body) =>
     fetch(base + path, { method: "POST", headers: { "X-PixlBox": "1" }, body });
