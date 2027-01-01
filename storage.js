@@ -1,15 +1,18 @@
 import { DatabaseSync } from "node:sqlite";
 import {
+  closeSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
+  openSync,
   readdirSync,
   renameSync,
   rmSync,
+  rmdirSync,
   statSync,
   statfsSync,
 } from "node:fs";
-import { basename, join } from "node:path";
+import { basename, join, resolve } from "node:path";
 
 // Photos live apart from titles, dates and names. SQLite stores a large value
 // as a chain of pages, so keeping both in one row made every listing read past
@@ -68,6 +71,20 @@ export function printWriter(db, conflict = "") {
         if (row[kind]) photo.run(row.id, kind, row[kind]);
     return changes;
   };
+}
+
+// Try a real write. Windows folder permissions do not show in file modes.
+export function requireWritable(directory) {
+  const { live } = names(directory);
+  try {
+    mkdirSync(directory, { recursive: true, mode: 0o700 });
+    rmdirSync(mkdtempSync(join(directory, snapshotPrefix)));
+    if (existsSync(live)) closeSync(openSync(live, "r+"));
+  } catch (error) {
+    throw fail(
+      `PixlBox could not start because it cannot write to its data folder ${resolve(directory)} (${error.code}).`,
+    );
+  }
 }
 
 // Returns an open archive, or an upgrade to run first for the single-table

@@ -2,6 +2,7 @@
 !package.json
 !package-lock.json
 !server.js
+!access.js
 !backup.js
 !backup-service.js
 !phone-service.js

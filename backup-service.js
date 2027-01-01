@@ -1,10 +1,10 @@
 import { createHash, randomUUID } from "node:crypto";
 import { createReadStream, createWriteStream } from "node:fs";
-import { mkdtemp, rm, stat, statfs } from "node:fs/promises";
+import { mkdtemp, rm, stat } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { pipeline } from "node:stream/promises";
-import { snapshot } from "./backup.js";
+import { requireSpace, snapshot } from "./backup.js";
 import {
   hashIndex,
   photosTable,
@@ -199,6 +199,7 @@ export function createBackupService({
   db,
   directory,
   changed = () => {},
+  freeBytes,
   ...validators
 }) {
   let epoch = 0,
@@ -226,6 +227,17 @@ export function createBackupService({
     pending = entry;
     return entry.id;
   }
+  // Replacing needs the safety copy, and room for SQLite to undo the change or
+  // to grow into a larger archive.
+  async function requireRestoreSpace(incoming, uploaded) {
+    const { size } = await stat(join(directory, "pixlbox.sqlite"));
+    await requireSpace(
+      directory,
+      size + Math.max(size, incoming) + (uploaded ? 0 : incoming),
+      "your archive to restore this backup",
+      freeBytes,
+    );
+  }
   return {
     get busy() {
       return busy;
@@ -251,7 +263,7 @@ export function createBackupService({
         if (req.method === "POST" && path === "/api/backup") {
           await clear(pending);
           temp = await mkdtemp(join(directory, snapshotPrefix));
-          const file = await snapshot(directory, temp);
+          const file = await snapshot(directory, temp, freeBytes);
           const { size } = await stat(file);
           const id = hold("download", temp, file);
           temp = null;
@@ -261,12 +273,7 @@ export function createBackupService({
           await clear(pending);
           const size = Number(req.headers["content-length"]);
           requireThat(Number.isSafeInteger(size) && size >= 512, invalid);
-          const { bavail, bsize } = await statfs(directory);
-          requireThat(
-            size < bavail * bsize,
-            "The archive drive needs more free space for this file.",
-            413,
-          );
+          await requireRestoreSpace(size, false);
           temp = await mkdtemp(join(directory, snapshotPrefix));
           const file = join(temp, "review.sqlite");
           await pipeline(
@@ -321,9 +328,11 @@ export function createBackupService({
           403,
         );
         requireThat(revision(db) === entry.revision, conflict, 409);
+        await requireRestoreSpace((await stat(entry.file)).size, true);
         const recovery = await snapshot(
           directory,
           join(directory, "Restore points"),
+          freeBytes,
         );
         const summary = replace(db, validators, entry);
         epoch++;

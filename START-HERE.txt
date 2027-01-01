@@ -1,4 +1,4 @@
-PixlBox Community Edition   |   0.1.0-alpha.1
+PixlBox Community Edition   |   0.1.0-alpha.2
 
 This package runs on one computer with Node.js 24.15 or newer.
 Get Node.js from https://nodejs.org/
@@ -18,7 +18,8 @@ The source-code download requires a build. See README.md for details.
 The archive is saved in data/pixlbox.sqlite under the folder you start
 from. Keep that folder private and back it up before upgrading. The
 database is unencrypted. Keep your original photographs separately.
-Keep the archive on this computer. This alpha has no login.
+Keep the archive on this computer. This alpha has no login. On a
+shared computer, see PIXLBOX_ACCESS in SECURITY.md.
 
 For a stack of photos, choose Import, then Review one at a time.
 To pair a phone, use Scan with phone on trusted home Wi-Fi only.

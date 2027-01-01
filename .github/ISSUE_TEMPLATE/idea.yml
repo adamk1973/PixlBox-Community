@@ -1,0 +1,15 @@
+name: Suggest an idea
+description: Tell us what would make looking after family photographs easier
+labels: [enhancement]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What are you trying to do?
+      description: Describe the task and where it gets difficult today. Please leave out private photographs.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help?

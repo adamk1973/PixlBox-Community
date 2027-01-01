@@ -1,0 +1,56 @@
+# Changelog
+
+Notable changes to PixlBox Community Edition. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions are early alphas, so keep separate copies of your original photographs.
+
+## [0.1.0-alpha.2] - Unreleased
+
+### Before you update
+
+- The first start copies an alpha.1 archive into a new file layout and checks the copy. The earlier file stays unchanged under `Restore points` in the data folder. This needs free space equal to the archive. Alpha.1 cannot open the updated file.
+- The Windows app now opens through a private link that changes at each start. Use its Start menu entry or tray icon. Bookmarks to `http://127.0.0.1:4378` only work in the browser it last opened. For another browser, right-click the tray icon and choose **Copy private link**.
+
+### Added
+
+- Scan prints with a phone on trusted home Wi-Fi. Send up to 25 prints ahead while the computer reviews them in order. Fronts can be sent alone.
+- Crop and straighten phone scans, adjust the four corners by hand, and turn sideways prints upright from a clear face or the last saved turn.
+- Enhance with five automatic presets, seven manual adjustments and a before and after view. **Edit a copy** starts again from the saved original.
+- Compare original and restored colors, and browse a family timeline by decade, year or person.
+- Review a batch of files one print at a time.
+- Save filtered prints to a checked folder or a ZIP for any photo viewer.
+- Download a checked backup of the whole archive, and restore one after a review. Each restore first makes a safety copy. Both check for free space before they start and say how much they need.
+- Preview prints in Trash, and empty it after confirming the exact contents. Deleted photos are overwritten in the archive file.
+- Import Epson FastFoto folders with the original, its enhanced copy and the back together.
+- Replace a wrong back on a saved print.
+- Container image for ARM64 computers alongside x86-64.
+- Lock for the Windows app, so other accounts and programs on the same PC cannot read the archive through the local address. Set `PIXLBOX_ACCESS` to use the same lock with Node or Docker.
+
+### Changed
+
+- Photos are stored apart from titles, dates and names, so large archives open much faster.
+- Save, Delete and Enhance stay within reach while editing, and leaving a changed draft asks first.
+
+### Fixed
+
+- A folder import recognizes a photo that was already saved by hand, including in archives from alpha.1. Saving the same photo twice on purpose still works.
+- A busy port, an unwritable data folder or a damaged archive file is explained in one sentence.
+- A link to PixlBox on a website shows an explanation instead of raw data. The archive still does not open that way.
+- `docker stop` closes the archive right away instead of waiting to be killed.
+- Updating the Windows app removes the earlier version's interface files.
+
+### Known limits
+
+- The Windows installer is unsigned unless the release notes say otherwise. Windows may warn about an unknown publisher.
+- The phone page loads over local HTTP. Use it on a private home network only. See [Security and privacy](SECURITY.md#phone-scanning).
+- Checked cloth can cause a wrong crop, and a print that fills little of the photo is not cropped.
+- The archive file is not encrypted. Phones, network drives and the Immich export have had little testing on real devices.
+
+## [0.1.0-alpha.1] - 2026-12-31
+
+### Added
+
+- First public alpha. Save both sides of a print with its title, date and notes, import paired folders, restore faded colors, convert negatives, name faces locally, move prints to Trash and export to Immich.
+- Optional handwriting transcription with a local Ollama model or your own OpenAI key.
+- Node ZIP, unsigned Windows installer and x86-64 container image.
+
+[0.1.0-alpha.2]: https://github.com/adamk1973/PixlBox-Community/releases/tag/v0.1.0-alpha.2
+[0.1.0-alpha.1]: https://github.com/adamk1973/PixlBox-Community/releases/tag/v0.1.0-alpha.1

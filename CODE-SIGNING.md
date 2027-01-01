@@ -1,6 +1,6 @@
 # Code signing policy
 
-**The current PixlBox Community Windows alpha is unsigned.** K2 AI Solutions, LLC is seeking free code signing through SignPath Foundation. No certificate has been granted. Check the release notes and the downloaded file's Digital Signatures tab before relying on a signature.
+**The current PixlBox Community Windows alpha is unsigned.** K2 AI Solutions, LLC is seeking free code signing through SignPath Foundation. No certificate has been granted. Until then, the build uploads `windows-x64-unsigned-VERSION` after the same installation tests, and each release states that its installer is unsigned. Check the release notes and the downloaded file's Digital Signatures tab before relying on a signature.
 
 ## Scope and responsibilities
 

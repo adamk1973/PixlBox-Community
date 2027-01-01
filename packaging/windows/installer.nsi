@@ -58,6 +58,11 @@ FunctionEnd
 Section "PixlBox"
   SetShellVarContext current
   !insertmacro StopPixlBox
+  ; Built file names change with every version. Clear the earlier ones, which
+  ; this version's uninstaller would not know about.
+  ${If} ${FileExists} "$INSTDIR\PixlBox.exe"
+    RMDir /r "$INSTDIR\dist"
+  ${EndIf}
   SetOutPath "$INSTDIR"
   File /r "payload\*"
   !ifdef EXTRACT_UNINSTALLER

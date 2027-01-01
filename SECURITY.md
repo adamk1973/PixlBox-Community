@@ -1,6 +1,10 @@
 # Security and privacy
 
-PixlBox Community Edition is an early release for one trusted computer. Keep the default loopback binding. There is no login, and anyone who can access the local service can read and modify the archive. Avoid public ports, tunnels and shared machines.
+PixlBox Community Edition is an early release for one trusted computer. Keep the default loopback binding. There is no login. Avoid public ports, tunnels and shared machines.
+
+The local address is shared by every account and program on a computer. The Windows app therefore locks the archive with a random key that changes at each start. Its tray icon and Start menu entry open your browser through a private link that carries the key, and the browser keeps it in a cookie that page scripts cannot read. **Copy private link** in the tray menu unlocks another browser. Treat that link like a password while PixlBox is running. Anything running under your own Windows account can still read the archive file directly.
+
+Node and Docker start without this lock, so anyone who can reach the local service can read and change the archive. To turn it on, set `PIXLBOX_ACCESS` to a random value of at least 32 letters and digits, then open `/open?key=` followed by that value once in each browser.
 
 Keep the live database on a local disk. Protect the data folder, backups and exports. The database is unencrypted and may contain full-resolution originals, handwritten notes, face measurements, names and prints in Trash. Retain separate copies of irreplaceable files.
 
