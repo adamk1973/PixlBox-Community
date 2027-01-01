@@ -264,6 +264,51 @@ export function archive({
         return await backups.handle({ req, res, path, json });
       if (path.startsWith("/api/phone/"))
         return await phones.handle({ req, res, path, json });
+      if (path === "/api/trash/empty" && !read) {
+        const raw = await body(req, 8 * mb);
+        let reviewed;
+        try {
+          reviewed = JSON.parse(raw.toString());
+        } catch {
+          check(false, "Review Trash before emptying it.");
+        }
+        check(Array.isArray(reviewed) && reviewed.length > 0);
+        const versions = new Map();
+        for (const item of reviewed) {
+          check(
+            typeof item?.id === "string" && Number.isSafeInteger(item.version),
+          );
+          versions.set(item.id, item.version);
+        }
+        check(versions.size === reviewed.length);
+        backups.checkEpoch(epoch);
+        // Never delete a print added to Trash after the confirmation opened.
+        db.exec("BEGIN IMMEDIATE");
+        try {
+          const removed = db
+            .prepare("SELECT id,version FROM prints WHERE removed=1")
+            .all();
+          check(
+            removed.length === versions.size &&
+              removed.every(({ id, version }) => versions.get(id) === version),
+            "Trash changed. Review it again before deleting anything.",
+            409,
+          );
+          db.exec("DELETE FROM prints WHERE removed=1; COMMIT");
+        } catch (e) {
+          if (db.isTransaction) db.exec("ROLLBACK");
+          throw e;
+        }
+        // The deletion has committed. If space is tight SQLite can still
+        // reuse the free pages even when it cannot shrink the file now.
+        let compacted = true;
+        try {
+          db.exec("VACUUM");
+        } catch {
+          compacted = false;
+        }
+        return json({ deleted: versions.size, compacted });
+      }
       if (path === "/api/people" && read) {
         return json(
           db

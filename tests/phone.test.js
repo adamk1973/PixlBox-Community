@@ -4,7 +4,26 @@ import { createServer } from "node:http";
 import { once } from "node:events";
 import { randomBytes } from "node:crypto";
 import { chacha20poly1305 } from "@noble/ciphers/chacha.js";
-import { phoneService } from "../phone-service.js";
+import { networkChoices, phoneService } from "../phone-service.js";
+
+test("suggest the home route ahead of host-only Ethernet and virtual adapters", () => {
+  const adapters = {
+    "Ethernet 4": [{ address: "192.168.56.1" }],
+    "vEthernet (WSL)": [{ address: "172.25.80.1" }],
+    "Ethernet 3": [{ address: "192.168.1.3" }],
+    "Wi-Fi 2": [{ address: "10.0.0.2" }],
+    Internal: [{ address: "10.0.0.9", internal: true }],
+    Other: [{ address: "203.0.113.1" }, { address: "192.168.1.3" }],
+  };
+  const wired = "  0.0.0.0   0.0.0.0   192.168.1.1   192.168.1.3   25\r\n";
+  const wifi = "0.0.0.0 0.0.0.0 10.0.0.1 10.0.0.2 10";
+  const choices = networkChoices(adapters, wired);
+  assert.equal(choices.length, 4);
+  assert.equal(choices[0].name, "Ethernet 3");
+  assert.equal(choices.at(-1).name, "vEthernet (WSL)");
+  assert.equal(networkChoices(adapters, wired + wifi)[0].name, "Wi-Fi 2");
+  assert.equal(networkChoices(adapters)[0].name, "Wi-Fi 2");
+});
 
 // Run only on loopback. Both clocks are under test control.
 async function harness(t, container = false) {

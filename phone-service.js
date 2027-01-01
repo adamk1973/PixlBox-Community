@@ -1,5 +1,7 @@
 import { createServer } from "node:http";
 import { networkInterfaces } from "node:os";
+import { execFile } from "node:child_process";
+import { join } from "node:path";
 import { randomBytes, createDecipheriv } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { extname } from "node:path";
@@ -9,18 +11,61 @@ const MAX_SIDE = 32 * 1024 * 1024;
 const minute = 60_000;
 const privateIP = (ip) =>
   isIPv4(ip) && /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(ip);
-function interfaces() {
-  return Object.entries(networkInterfaces())
-    .flatMap(([name, items]) =>
-      items
-        .filter((i) => !i.internal && privateIP(i.address))
-        .map(({ address }) => ({ name, address })),
+// Windows can call a host-only VirtualBox adapter "Ethernet 4". Read the
+// local route table to identify the router without probing other machines.
+function windowsRoutes() {
+  if (process.platform !== "win32" || !process.env.SystemRoot) return "";
+  return new Promise((resolve) => {
+    execFile(
+      join(process.env.SystemRoot, "System32", "route.exe"),
+      ["PRINT", "-4", "0.0.0.0"],
+      { windowsHide: true, timeout: 2000 },
+      (error, stdout) => resolve(error ? "" : stdout),
+    );
+  });
+}
+
+export function networkChoices(adapters, routes = "") {
+  const metrics = new Map();
+  for (const row of routes.split(/\r?\n/)) {
+    const [dest, mask, gateway, address, cost] = row.trim().split(/\s+/);
+    if (
+      dest !== "0.0.0.0" ||
+      mask !== dest ||
+      !isIPv4(gateway) ||
+      !isIPv4(address)
     )
+      continue;
+    if (Number.isFinite(Number(cost)))
+      metrics.set(
+        address,
+        Math.min(metrics.get(address) ?? Infinity, Number(cost)),
+      );
+  }
+  const choices = new Map();
+  for (const [name, items] of Object.entries(adapters)) {
+    const virtual =
+      /virtual|vpn|docker|wsl|^vethernet|vmware|vbox|tailscale|wireguard|^(tun|tap|wg|br-)\d*/i.test(
+        name,
+      );
+    const wifi = /wi[- ]?fi|wireless|^wl/i.test(name);
+    for (const { internal, address } of items) {
+      if (internal || !privateIP(address) || choices.has(address)) continue;
+      choices.set(address, { name, address, virtual, wifi });
+    }
+  }
+  return [...choices.values()]
     .sort(
       (a, b) =>
-        Number(/virtual|vpn|docker|wsl/i.test(a.name)) -
-        Number(/virtual|vpn|docker|wsl/i.test(b.name)),
-    );
+        Number(a.virtual) - Number(b.virtual) ||
+        (metrics.get(a.address) ?? Infinity) -
+          (metrics.get(b.address) ?? Infinity) ||
+        Number(b.wifi) - Number(a.wifi),
+    )
+    .map(({ name, address }) => ({ name, address }));
+}
+function interfaces(routes) {
+  return networkChoices(networkInterfaces(), routes);
 }
 
 // A separate, short-lived receiver. It never has a reference to the archive.
@@ -179,8 +224,14 @@ export function phoneService({
   async function handle({ req, res, path, json }) {
     expire();
     const op = path.slice("/api/phone/".length);
-    if (op === "networks" && req.method === "GET")
-      return json({ networks: container ? [] : networks(), container });
+    if (op === "networks" && req.method === "GET") {
+      const choices = container ? [] : networks();
+      const ranked =
+        networks === interfaces && choices.length > 1
+          ? interfaces(await windowsRoutes())
+          : choices;
+      return json({ networks: ranked, container });
+    }
     check(req.method === "POST", "Use the desktop controls.", 403);
     const value = (await body(req, 256)).toString();
     expire();

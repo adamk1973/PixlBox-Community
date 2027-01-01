@@ -81,6 +81,58 @@ test("preserves original and linked back on disk, rejects duplicate writes and s
     assert.deepEqual(Buffer.from(await result.arrayBuffer()), bytes);
   }
 });
+test("Trash persists across restarts and can only empty the exact reviewed set", async (t) => {
+  const { request, restart } = await fixture(t);
+  const ids = [];
+  for (let i = 0; i < 3; i++) {
+    const data = form();
+    data.set("back", image);
+    ids.push(data.get("id"));
+    assert.equal((await request("prints", data)).status, 200);
+  }
+  const move = (call, i, op, version) =>
+    call("prints/" + ids[i] + "/" + op, String(version));
+  const list = async (call) => (await (await call("prints")).json()).prints;
+  const reviewed = (rows) =>
+    JSON.stringify(
+      rows.filter((p) => p.removed).map(({ id, version }) => ({ id, version })),
+    );
+  assert.equal((await move(request, 0, "trash", 1)).status, 200);
+  const read = await restart();
+  const first = await list(read);
+  assert.equal(first.find((p) => p.id === ids[0]).removed, 1);
+  assert.equal((await read("prints/" + ids[0] + "/back")).status, 200);
+  const empty = (body, headers) => read("trash/empty", body, headers);
+  assert.equal((await empty()).status, 404);
+  assert.equal((await empty("[]")).status, 400);
+  assert.equal((await empty("bad")).status, 400);
+  assert.equal((await empty(reviewed(first), { "X-PixlBox": "" })).status, 403);
+  assert.equal((await move(read, 1, "trash", 1)).status, 200);
+  assert.equal((await empty(reviewed(first))).status, 409);
+  const both = reviewed(await list(read));
+  assert.equal((await move(read, 0, "restore", 2)).status, 200);
+  assert.equal((await empty(both)).status, 409);
+  assert.equal((await move(read, 0, "trash", 3)).status, 200);
+  assert.equal((await empty(both)).status, 409);
+  const current = await list(read);
+  assert.equal(current.length, 3);
+  const result = await empty(reviewed(current));
+  assert.deepEqual(await result.json(), { deleted: 2, compacted: true });
+  const reopened = await restart();
+  assert.deepEqual(
+    (await list(reopened)).map((p) => p.id),
+    [ids[2]],
+  );
+  for (const side of ["original", "scan", "thumb", "back"]) {
+    assert.equal((await reopened("prints/" + ids[0] + "/" + side)).status, 404);
+    assert.deepEqual(
+      Buffer.from(
+        await (await reopened("prints/" + ids[2] + "/" + side)).arrayBuffer(),
+      ),
+      bytes,
+    );
+  }
+});
 test("rejects malformed saves, external origins and writes without a local client header", async (t) => {
   const { request } = await fixture(t);
   const data = form();

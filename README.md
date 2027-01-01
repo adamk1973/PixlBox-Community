@@ -82,13 +82,19 @@ Enter `http://127.0.0.1:4377` in your browser. Press Ctrl+C to stop. The default
 3. Add the back now or reopen the saved print and attach it later. Review the images and enter a title, date and notes.
 4. Save. Reopen the print to download its unmodified originals or the edited front as a JPEG. Search matches title, date and notes.
 
-Choose JPEG, PNG or WebP files up to 32 MiB and 64 megapixels each. A saved original or back cannot be replaced in this preview. Keep separate originals. Move unwanted prints to Trash from Print details. Both sides stay together. Select a print in Trash to restore it. Items there remain on disk until restored, with no automatic purge.
+Choose JPEG, PNG or WebP files up to 32 MiB and 64 megapixels each. A saved original or back cannot be replaced in this preview. Keep separate originals.
+
+## Review and empty Trash
+
+In **Print details**, choose **Delete → Move to Trash**. Both sides stay together in your local archive, even after restarting PixlBox. Open **Trash** and select a print to preview it. **Close** leaves it there. **Restore** returns it to the archive.
+
+Prints stay in Trash until you act. To remove all of them, clear any search, select **Empty Trash**, check the count and confirm **Delete forever**. This permanently removes the originals, scans, backs, notes and face data for those prints. PixlBox tries to shrink its database afterward. Allow time and temporary disk space for large archives. Separate files, exports and backups are unaffected.
 
 ## Scan with a phone
 
 Use the Windows or local Node source build on a trusted private home network. The container keeps its existing local-only port mapping and supports file review. The phone receiver is disabled in Docker.
 
-1. Connect your phone and PC to the same home network. On your computer select **Scan with phone**. Check the selected Wi-Fi or Ethernet adapter before choosing **Show QR code**.
+1. Use your home Wi-Fi on your phone. The PC can use Wi-Fi or a cable to the same router. Choose **Scan with phone → Show QR code** on the PC. PixlBox suggests a connection automatically. If you have several connections, **Change network** lets you choose another one.
 2. Scan the code with the phone’s camera and open the link. Keep the code private. It expires after ten minutes and pairs one phone tab.
 3. Lay the print on a contrasting surface in even light and leave a little space around all four sides. Tap **Take photo**, then **Send to PC**. A front is enough. For handwriting on the reverse, tap **Add back** before sending. **Choose from photos** lets you use an existing photo instead. Keep both pages open.
 4. On **Review print**, choose **Enhance** beside **Save & next** to adjust the front. Check the title and date. Choose **Save & next** and wait for the phone to confirm the save before starting another print.

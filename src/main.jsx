@@ -37,6 +37,7 @@ import { preparePrint, openImage, api } from "./client.js";
 import { Import, Export } from "./Transfer.jsx";
 import { People } from "./People.jsx";
 import { PrintPreview } from "./PrintPreview.jsx";
+import { TrashDialog } from "./TrashDialog.jsx";
 import "./style.css";
 import { ScanSession } from "./ScanSession.jsx";
 import { Timeline } from "./Timeline.jsx";
@@ -675,6 +676,8 @@ function App() {
   const [timeline, setTimeline] = useState(null);
   const [importing, setImporting] = useState(false),
     [trash, setTrash] = useState(false);
+  const [trashAction, setTrashAction] = useState(null);
+  const listHeading = useRef(null);
   const moved = (p) => {
     setCatalog((c) => ({
       ...c,
@@ -683,7 +686,8 @@ function App() {
     exit();
     clearFilters();
     setMessage(p.removed ? "Moved to Trash." : "Print restored.");
-    setTrash(false);
+    setTrashAction(null);
+    if (!p.removed) listHeading.current?.focus();
     setTimeline(null);
   };
   const [filter, setFilter] = useState("all");
@@ -694,6 +698,27 @@ function App() {
     [message, setMessage] = useState("");
   const { busy, error, run } = useAsyncAction();
   const load = () => run(async () => setCatalog(await api("prints")));
+  function showTrash(open) {
+    clearFilters();
+    setMessage("");
+    setTrash(open);
+    load();
+    listHeading.current?.focus();
+  }
+  function emptied({ deleted, compacted }) {
+    setCatalog((c) => ({ ...c, prints: c.prints.filter((p) => !p.removed) }));
+    setTrashAction(null);
+    clearFilters();
+    setMessage(
+      (deleted === 1 ? "1 print" : deleted + " prints") +
+        " permanently deleted." +
+        (compacted
+          ? ""
+          : " PixlBox can reuse the space, but the archive file could not shrink."),
+    );
+    window.scrollTo(0, 0);
+    listHeading.current?.focus();
+  }
   useEffect(() => {
     load();
   }, []);
@@ -824,14 +849,17 @@ function App() {
           <>
             {error && (
               <p role="alert">
-                {error} {!catalog && <button onClick={load}>Retry</button>}
+                {error}{" "}
+                {(!catalog || trash) && <button onClick={load}>Retry</button>}
               </p>
             )}
             {!catalog && busy && <p role="status">Opening your archive…</p>}
             {catalog && (
               <>
                 <div className="heading">
-                  <h1>{trash ? "Trash" : "Print archive"}</h1>
+                  <h1 ref={listHeading} tabIndex={-1}>
+                    {trash ? "Trash" : "Print archive"}
+                  </h1>
                   <div className="controls">
                     {!trash && !!active.length && (
                       <button
@@ -845,26 +873,31 @@ function App() {
                         Timeline
                       </button>
                     )}
-                    {!!removed.length && (
+                    <button disabled={busy} onClick={() => showTrash(!trash)}>
+                      {trash ? (
+                        <>
+                          <ArrowLeft />
+                          Archive
+                        </>
+                      ) : (
+                        <>
+                          <Trash2 />
+                          Trash ({removed.length})
+                        </>
+                      )}
+                    </button>
+                    {trash && !!removed.length && (
                       <button
-                        disabled={busy}
-                        onClick={() => {
-                          setTrash(!trash);
-                          clearFilters();
-                          setMessage("");
-                        }}
+                        className="delete-print"
+                        aria-haspopup="dialog"
+                        disabled={
+                          busy || !!error || visible.length !== removed.length
+                        }
+                        onClick={(e) =>
+                          setTrashAction({ trigger: e.currentTarget })
+                        }
                       >
-                        {trash ? (
-                          <>
-                            <ArrowLeft />
-                            Archive
-                          </>
-                        ) : (
-                          <>
-                            <Trash2 />
-                            Trash ({removed.length})
-                          </>
-                        )}
+                        <Trash2 /> Empty Trash
                       </button>
                     )}
                     {!trash && (
@@ -898,7 +931,37 @@ function App() {
                     {message}
                   </p>
                 )}
-                {!trash && active.length === 0 ? (
+                {trash && !!removed.length && (
+                  <p className="trash-help">
+                    Open a print to preview or restore it. Prints stay here
+                    until you restore them or empty Trash.
+                  </p>
+                )}
+                {trashAction && (
+                  <TrashDialog
+                    print={trashAction.print}
+                    removed={removed}
+                    close={(changed) => {
+                      setTrashAction(null);
+                      if (changed) showTrash(true);
+                      else trashAction.trigger.focus({ preventScroll: true });
+                    }}
+                    restored={moved}
+                    emptied={emptied}
+                  />
+                )}
+                {trash && !removed.length ? (
+                  !busy &&
+                  !error && (
+                    <section className="trash-empty">
+                      <Trash2 />
+                      <h2>Trash is empty</h2>
+                      <p>
+                        Prints you delete from your archive will appear here.
+                      </p>
+                    </section>
+                  )
+                ) : !trash && active.length === 0 ? (
                   <section className="empty">
                     <div className="stack" aria-hidden="true">
                       <img src="/cover.jpg" alt="" />
@@ -945,7 +1008,7 @@ function App() {
                         <Search />
                         <input
                           type="search"
-                          aria-label="Search archive"
+                          aria-label={trash ? "Search Trash" : "Search archive"}
                           value={query}
                           onChange={(e) => setQuery(e.target.value)}
                           placeholder="Search names, dates or notes"
@@ -981,21 +1044,23 @@ function App() {
                     {!trash && visible.length > 0 && (
                       <Export prints={visible} total={active.length} />
                     )}
+                    {trash && visible.length !== removed.length && (
+                      <button className="plain" onClick={clearFilters}>
+                        Clear search to see all of Trash
+                      </button>
+                    )}
                     <section className="grid" aria-label="Prints">
                       {visible.map((p) => (
                         <button
                           disabled={busy}
                           key={p.id}
-                          onClick={() =>
+                          aria-haspopup={trash ? "dialog" : undefined}
+                          onClick={(e) =>
                             trash
-                              ? run(async () =>
-                                  moved(
-                                    await api(
-                                      "prints/" + p.id + "/restore",
-                                      String(p.version),
-                                    ),
-                                  ),
-                                )
+                              ? setTrashAction({
+                                  print: p,
+                                  trigger: e.currentTarget,
+                                })
                               : setPrint(p)
                           }
                         >
@@ -1004,10 +1069,7 @@ function App() {
                             alt=""
                             loading="lazy"
                           />
-                          <strong>
-                            {trash ? "Restore · " : ""}
-                            {p.title}
-                          </strong>
+                          <strong>{p.title}</strong>
                           <small>
                             {p.taken}{" "}
                             {!!p.hasBack && (
@@ -1022,14 +1084,16 @@ function App() {
                     {!visible.length && (
                       <div className="no-results">
                         <p>No prints match your search.</p>
-                        <button onClick={clearFilters}>Clear filters</button>
+                        {!trash && (
+                          <button onClick={clearFilters}>Clear filters</button>
+                        )}
                       </div>
                     )}
                   </>
                 )}
                 {busy && (
                   <p role="status">
-                    {trash ? "Restoring…" : "Preparing your print…"}
+                    {trash ? "Checking Trash…" : "Preparing your print…"}
                   </p>
                 )}
               </>

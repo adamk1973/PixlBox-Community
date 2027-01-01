@@ -15,6 +15,11 @@ import "./session.css";
 function captured(bytes, type) {
   return new File([bytes], "print." + type.split("/")[1], { type });
 }
+function connectionName(name) {
+  if (/^wi[- ]?fi( \d+)?$|^wlan\d+$|^wlp\w+/i.test(name)) return "Wi-Fi";
+  if (/^ethernet( \d+)?$|^eth\d+$/i.test(name)) return "Ethernet";
+  return name;
+}
 async function receive(owner, id) {
   const res = await fetch("/api/phone/receive/" + id, {
     method: "POST",
@@ -51,15 +56,26 @@ export function ScanSession({ initial, close, saved, Editor, catalog }) {
   const { busy, run, error, setError } = useAsyncAction();
   const phone = mode === "phone";
   const pending = status?.pending;
+  const selected = net?.networks.find((n) => n.address === address);
   useEffect(() => {
     window.scrollTo(0, 0);
+    if (!phone) return;
+    let current = true;
+    setNet(null);
+    setIssue("");
     api("phone/networks")
       .then((data) => {
+        if (!current) return;
         setNet(data);
         setAddress(data.networks[0]?.address || "");
       })
-      .catch(() => setIssue("Could not check this computer’s network."));
-  }, []);
+      .catch(() => {
+        if (current) setIssue("Could not check this computer’s network.");
+      });
+    return () => {
+      current = false;
+    };
+  }, [phone]);
   useEffect(() => {
     if (!link) return;
     let timer,
@@ -223,39 +239,55 @@ export function ScanSession({ initial, close, saved, Editor, catalog }) {
         !link ? (
           <div className="scan-instructions">
             <h2>Send photos from your phone</h2>
-            <p>
-              Connect both devices to the same trusted home network. Start
-              pairing, then scan the code with your phone’s camera. No app or
-              account needed.
-            </p>
             {net?.container ? (
               <p>
                 The phone receiver is available in the Windows and local Node
                 versions. Choose This PC to review files here.
               </p>
             ) : !net ? (
-              <p role="status">Checking available networks…</p>
-            ) : !address ? (
+              !issue && <p role="status">Checking your connection…</p>
+            ) : !selected ? (
               <p>
                 Connect this computer to a private Wi-Fi or Ethernet network and
                 reopen this screen. You can also choose This PC.
               </p>
             ) : (
               <>
-                <label>
-                  Home network
-                  <select
-                    value={address}
-                    onChange={(e) => setAddress(e.target.value)}
-                    disabled={busy}
-                  >
-                    {net.networks.map((n) => (
-                      <option key={n.address} value={n.address}>
-                        {n.name} · {n.address}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                <p>
+                  Use your home Wi‑Fi on your phone. Your PC can connect to the
+                  same router by Wi‑Fi or Ethernet.
+                </p>
+                <div className="scan-network">
+                  <strong>
+                    Using{" "}
+                    {selected === net.networks[0]
+                      ? connectionName(selected.name)
+                      : selected.name}
+                  </strong>
+                  {net.networks.length > 1 && (
+                    <details>
+                      <summary>Change network</summary>
+                      <label>
+                        PC connection
+                        <select
+                          value={address}
+                          onChange={(e) => {
+                            setAddress(e.target.value);
+                            setError("");
+                          }}
+                          disabled={busy}
+                        >
+                          {net.networks.map((n, i) => (
+                            <option key={n.address} value={n.address}>
+                              {n.name} · {n.address}
+                              {i === 0 ? " (Suggested)" : ""}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    </details>
+                  )}
+                </div>
                 <button
                   className="primary"
                   disabled={busy}

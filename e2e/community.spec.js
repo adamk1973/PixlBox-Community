@@ -6,6 +6,106 @@ import { once } from "node:events";
 import { archive } from "../server.js";
 import { ZipReader, BlobReader, Uint8ArrayWriter } from "@zip.js/zip.js";
 
+test("empty Trash confirms all prints, protects changes, and stays empty after reload", async ({
+  page,
+}, info) => {
+  const dir = await mkdtemp(join(tmpdir(), "pixlbox-trash-"));
+  const server = archive({ directory: dir }).listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const base = "http://127.0.0.1:" + server.address().port;
+  const post = (path, body) =>
+    fetch(base + "/api/" + path, {
+      method: "POST",
+      headers: { "X-PixlBox": "1" },
+      body,
+    });
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  const click = (name) => button(name).click();
+  const ids = [];
+  try {
+    for (const [title, filename] of [
+      ["Colorado", "place"],
+      ["Fair", "cover"],
+      ["Outing", "outing"],
+    ]) {
+      const id = crypto.randomUUID();
+      ids.push(id);
+      const file = new Blob([await readFile("public/" + filename + ".jpg")], {
+        type: "image/jpeg",
+      });
+      const data = new FormData();
+      for (const [key, value] of Object.entries({
+        id,
+        title,
+        taken: "1940",
+        notes: "",
+        original: file,
+        scan: file,
+        thumb: file,
+      }))
+        data.set(key, value);
+      expect((await post("prints", data)).ok).toBeTruthy();
+      if (ids.length < 3)
+        expect((await post("prints/" + id + "/trash", "1")).ok).toBeTruthy();
+    }
+    await page.goto(base);
+    await click("Trash (2)");
+    await expect(button("Empty Trash")).toBeEnabled();
+    await page.screenshot({ path: info.outputPath("trash.png") });
+    await page.getByText("Fair", { exact: true }).click();
+    await expect(button("Restore")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(button("Restore")).toHaveCount(0);
+    await expect(page.getByText("2 prints", { exact: true })).toBeVisible();
+    await page.getByLabel("Search Trash").fill("Fair");
+    await expect(button("Empty Trash")).toBeDisabled();
+    await click("Clear search to see all of Trash");
+    await click("Empty Trash");
+    await expect(button("Cancel")).toBeFocused();
+    await expect(page.getByRole("dialog")).toContainText("2 prints");
+    await page.screenshot({ path: info.outputPath("empty-confirm.png") });
+    await click("Cancel");
+    await expect(button("Empty Trash")).toBeFocused();
+    await click("Empty Trash");
+    expect((await post("prints/" + ids[0] + "/restore", "2")).ok).toBeTruthy();
+    await click("Delete forever");
+    await expect(page.getByRole("alert")).toContainText("Trash changed");
+    await click("Review Trash");
+    await expect(page.getByText("1 print", { exact: true })).toBeVisible();
+    await click("Empty Trash");
+    await expect(page.getByRole("dialog")).toContainText("1 print");
+    await page.route(
+      "**/api/trash/empty",
+      (r) => r.fulfill({ status: 503, json: { error: "Try again" } }),
+      { times: 1 },
+    );
+    await click("Delete forever");
+    await expect(page.getByRole("alert")).toContainText("Try again");
+    await click("Delete forever");
+    await expect(page.getByText("Trash is empty")).toBeVisible();
+    await expect(page.getByText("1 print permanently deleted.")).toBeVisible();
+    await page.reload();
+    await expect(button("Trash (0)")).toBeVisible();
+    await expect(page.getByText("Colorado", { exact: true })).toBeVisible();
+    await expect(page.getByText("Outing", { exact: true })).toBeVisible();
+    await expect(page.getByText("Fair", { exact: true })).toHaveCount(0);
+    await page.getByText("Outing", { exact: true }).click();
+    await click("Delete");
+    await click("Move to Trash");
+    await click("Trash (1)");
+    await page.getByText("Outing", { exact: true }).click();
+    await click("Restore");
+    await expect(page.getByText("Print restored.")).toBeVisible();
+    await expect(page.getByText("Trash is empty")).toBeVisible();
+  } finally {
+    await page.close();
+    server.close();
+    server.closeAllConnections();
+    await once(server, "close");
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
 test("folder import, recognition and Trash round trip", async ({
   page,
 }, info) => {
@@ -177,8 +277,24 @@ test("folder import, recognition and Trash round trip", async ({
     await click("Delete");
     await click("Move to Trash");
     await click("Trash (1)");
-    await page.getByText("Restore · Fair").click();
+    await page.getByText("Fair", { exact: true }).click();
+    await expect(
+      page.getByRole("dialog").getByAltText("Front of print"),
+    ).toBeVisible();
+    await click("Back");
+    await expect(
+      page.getByRole("dialog").getByAltText("Back of print"),
+    ).toBeVisible();
+    await snap("trash-print");
+    await click("Close");
+    await click("Archive");
+    await page.reload();
+    await click("Trash (1)");
+    await page.getByText("Fair", { exact: true }).click();
+    await click("Restore");
     await expect(page.getByText("Print restored.")).toBeVisible();
+    await expect(page.getByText("Trash is empty")).toBeVisible();
+    await click("Archive");
     await expect(page.getByText("Both sides")).toBeVisible();
     expect(await readFile(join(source, "Fair_a.jpg"))).toEqual(
       await readFile("public/cover.jpg"),

@@ -64,6 +64,50 @@ async function scanCode(page) {
   return jsQR(binary, 360, 360)?.data;
 }
 
+test("phone setup keeps the suggested route simple and makes alternatives optional", async ({
+  page,
+}, info) => {
+  await withArchive(page, async () => {
+    let receiverStarts = 0;
+    await page.route("**/api/phone/start", (route) => {
+      receiverStarts++;
+      return route.abort();
+    });
+    const networks = [
+      { name: "Ethernet 3", address: "192.168.1.3" },
+      { name: "Ethernet 4", address: "192.168.56.1" },
+      { name: "vEthernet (WSL)", address: "172.25.80.1" },
+    ];
+    await page.route("**/api/phone/networks", (route) =>
+      route.fulfill({ json: { networks } }),
+    );
+    await click(page, "Scan with phone");
+    await expect(
+      page.getByText("Using Ethernet", { exact: true }),
+    ).toBeVisible();
+    const list = page.getByLabel("PC connection");
+    await expect(list).toBeHidden();
+    await expect(
+      page.getByRole("button", { name: "Show QR code" }),
+    ).toBeEnabled();
+    await page.screenshot({ path: info.outputPath("pairing.png") });
+    await page.getByText("Change network").click();
+    await expect(list).toHaveValue(networks[0].address);
+    await list.selectOption(networks[1].address);
+    await page.getByText("Change network").click();
+    await expect(page.getByText("Using Ethernet 4")).toBeVisible();
+    await click(page, "This PC");
+    networks.splice(0, networks.length, {
+      name: "Wi-Fi 2",
+      address: "192.168.1.9",
+    });
+    await click(page, "Phone");
+    await expect(page.getByText("Using Wi-Fi")).toBeVisible();
+    await expect(page.getByText("Change network")).toHaveCount(0);
+    expect(receiverStarts).toBe(0);
+  });
+});
+
 test("pair a phone, save two prints and stop the receiver", async ({
   page,
   browser,

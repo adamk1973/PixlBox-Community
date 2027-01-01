@@ -119,3 +119,11 @@
 **Why** — Hiding the automatic treatments in a dropdown made them difficult to discover. A photo can benefit from a quick correction followed by a small adjustment to one setting.
 
 **Alternatives considered** — Leaving all controls open competes with the photo on a small screen. Clearing the sliders on a preset change loses work. Show when manual edits are active and offer an explicit reset.
+
+## 2026-12-31 | Deliberate Trash actions and automatic connection selection
+
+**What** — Keep both sides in Trash until explicit Restore or confirmed Empty Trash. Hide network details behind Change network. Use existing Interior-derived feedback, native dialogs and disclosure in src/TrashDialog.jsx and src/ScanSession.jsx. See AGENTS.md for the source revision and MIT notice.
+
+**Why** — A thumbnail should be safe to inspect. Confirming the reviewed set protects prints that changed in another tab. The router route helps Windows distinguish a home connection from virtual adapters with similar names.
+
+**Alternatives considered** — A fixed expiry could remove irreplaceable scans. A second database would split the existing backups. Listing every interface in the main pairing flow is confusing and preventing manual override could strand people with more than one network.
