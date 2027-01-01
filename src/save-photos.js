@@ -1,4 +1,5 @@
 import { newFolder, photoName, extension, folderName } from "./pc-folder.js";
+import { withDetails } from "./photo-details.js";
 import { ZipWriter, BlobWriter, BlobReader } from "@zip.js/zip.js";
 
 export async function savePhotos(prints, root, progress, read = fetch) {
@@ -36,7 +37,10 @@ export async function savePhotos(prints, root, progress, read = fetch) {
         throw new Error(
           "A print changed or could not be read. Refresh the archive and retry.",
         );
-      const file = await response.blob();
+      const source = await response.blob();
+      // Edited fronts carry their details. Originals and backs stay identical.
+      // The folder check compares what was written with this exact copy.
+      const file = kind === "scan" ? await withDetails(source, print) : source;
       const label =
         kind === "back" ? "Back" : kind === "scan" ? "Front" : "Original";
       await save(

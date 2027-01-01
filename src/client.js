@@ -1,6 +1,12 @@
 import { checkPhotoFile, decode, detectPrint, scaled } from "./imaging.js";
+// A saved edit keeps the same address, so name the version or the browser may
+// show the earlier picture. The original never changes.
 export const photoPath = (print, kind) =>
-  "/api/prints/" + print.id + "/" + kind;
+  "/api/prints/" +
+  print.id +
+  "/" +
+  kind +
+  (kind === "original" ? "" : "?v=" + print.version);
 export async function api(path, body) {
   const response = await fetch(
     "/api/" + path,
@@ -36,6 +42,8 @@ export async function preparePrint(file, name, date) {
       id: crypto.randomUUID(),
       file,
       small,
+      width: bitmap.width,
+      height: bitmap.height,
       corners: detectPrint(small),
       title: name || file.name.replace(/\.[^.]+$/, "").slice(0, 160),
       taken: date,

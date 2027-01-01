@@ -218,24 +218,23 @@ export function remapFaces(faces, previous, next) {
     ];
   });
 }
+function printSize(pts) {
+  const [a, b, c, d] = pts;
+  return [
+    Math.max(2, Math.round(Math.max(distance(a, b), distance(d, c)))),
+    Math.max(2, Math.round(Math.max(distance(a, d), distance(b, c)))),
+  ];
+}
+const cornerPixels = (corners, width, height) =>
+  corners.map(([x, y]) => [x * (width - 1), y * (height - 1)]);
 async function flattenPrint(bitmap, corners) {
   if (!validQuad(corners))
     throw new Error("Move the corners so they outline a print.");
-  const pts = corners.map(([x, y]) => [
-    x * (bitmap.width - 1),
-    y * (bitmap.height - 1),
-  ]);
+  const pts = cornerPixels(corners, bitmap.width, bitmap.height);
   const cropped = hasCrop(corners);
   let warped = bitmap;
   if (cropped) {
-    const w = Math.max(
-      2,
-      Math.round(Math.max(distance(pts[0], pts[1]), distance(pts[3], pts[2]))),
-    );
-    const h = Math.max(
-      2,
-      Math.round(Math.max(distance(pts[0], pts[3]), distance(pts[1], pts[2]))),
-    );
+    const [w, h] = printSize(pts);
     // Read and resample in strips to keep the output allocation bounded on mobile.
     const source = scaled(bitmap, Math.max(bitmap.width, bitmap.height));
     const sw = source.width,
@@ -290,11 +289,30 @@ function turnPrint(warped, turns, legacyEnhance = false) {
   ctx.drawImage(warped, -warped.width / 2, -warped.height / 2);
   return output;
 }
+// Cap the working bitmap for very large Pixel captures; the original file always stays untouched.
+function workingSide(width, height) {
+  return width * height > 16000000
+    ? Math.floor(
+        Math.max(width, height) * Math.sqrt(15800000 / (width * height)),
+      )
+    : 0;
+}
+// The size renderScan gives a scan, without rendering it.
+export function scanSize(width, height, corners, turns) {
+  const side = workingSide(width, height);
+  if (side) {
+    const ratio = side / Math.max(width, height);
+    width = Math.round(width * ratio);
+    height = Math.round(height * ratio);
+  }
+  const [w, h] = hasCrop(corners)
+    ? printSize(cornerPixels(corners, width, height))
+    : [width, height];
+  return turns % 2 ? { width: h, height: w } : { width: w, height: h };
+}
 export async function renderScan(bitmap, edit, compare = false) {
-  // Cap the working bitmap for very large Pixel captures; the original file always stays untouched.
-  if (bitmap.width * bitmap.height > 16000000) {
-    const maxSide = Math.floor(Math.max(bitmap.width, bitmap.height) *
-      Math.sqrt(15800000 / (bitmap.width * bitmap.height)));
+  const maxSide = workingSide(bitmap.width, bitmap.height);
+  if (maxSide) {
     const working = scaled(bitmap, maxSide);
     try {
       return await renderScan(working, edit, compare);
