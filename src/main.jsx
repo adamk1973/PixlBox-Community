@@ -86,7 +86,6 @@ function Picker({ children, onFile, primary = false, disabled }) {
 function Editor({ print, ai, ollama, close, saved, moved, session, editCopy }) {
   const [faces, setFaces] = useState(null);
   const [namesEdited, setNamesEdited] = useState(false);
-  const [confirm, setConfirm] = useState(false);
   const [title, setTitle] = useState(print.title);
   const [taken, setTaken] = useState(print.taken || "");
   const [notes, setNotes] = useState(print.notes || "");
@@ -115,6 +114,15 @@ function Editor({ print, ai, ollama, close, saved, moved, session, editCopy }) {
   const edit = { corners: crop, turns, enhance, adjustments };
   const h = useRef();
   const discard = useRef();
+  const remove = useRef();
+  const deleteTrigger = useRef();
+  const deletion = useAsyncAction();
+  function deletePrint() {
+    deletion.run(async () => {
+      if (session) return close();
+      moved(await api("prints/" + print.id + "/trash", String(print.version)));
+    });
+  }
   const cropped = hasCrop(crop);
   const custom = hasAdjustments(adjustments);
   const saveLabel = session
@@ -139,7 +147,7 @@ function Editor({ print, ai, ollama, close, saved, moved, session, editCopy }) {
     notes !== (print.notes || "")
   );
   function leave() {
-    if (dirty || session) discard.current.showModal();
+    if (dirty) discard.current.showModal();
     else close();
   }
   useEffect(() => {
@@ -182,7 +190,8 @@ function Editor({ print, ai, ollama, close, saved, moved, session, editCopy }) {
         : filePath(print, "scan");
   function save(e) {
     e.preventDefault();
-    if (isNew && !preview) return;
+    if ((isNew && !preview) || e.currentTarget.querySelector("dialog[open]"))
+      return;
     setWorking("save");
     run(async () => {
       if (!title.trim()) throw new Error("Give the print a title.");
@@ -264,15 +273,32 @@ function Editor({ print, ai, ollama, close, saved, moved, session, editCopy }) {
   return (
     <form className="editor" onSubmit={save}>
       <div className="editor-top">
-        <div className="editor-row">
-          <button
-            className="plain"
-            type="button"
-            disabled={busy}
-            onClick={leave}
-          >
-            <ArrowLeft /> {session ? "Skip print" : "Archive"}
-          </button>
+        <div className={"editor-row" + (isNew ? " edit-draft" : "")}>
+          {!session && (
+            <button
+              className="plain"
+              type="button"
+              disabled={busy}
+              onClick={leave}
+            >
+              <ArrowLeft /> Archive
+            </button>
+          )}
+          {(session || !isNew) && (
+            <button
+              className="delete-print"
+              ref={deleteTrigger}
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                deletion.setError("");
+                remove.current.showModal();
+              }}
+            >
+              <Trash2 />
+              Delete
+            </button>
+          )}
           <h1 ref={h} tabIndex="-1">
             {session
               ? "Review print"
@@ -282,6 +308,19 @@ function Editor({ print, ai, ollama, close, saved, moved, session, editCopy }) {
                   ? "Add a print"
                   : "Print details"}
           </h1>
+          {isNew && (
+            <Enhance
+              image={print.small}
+              edit={edit}
+              disabled={busy}
+              frontOnly={side === "back"}
+              onApply={(preset, values) => {
+                setSide("front");
+                setEnhance(preset);
+                setAdjustments(values);
+              }}
+            />
+          )}
           <button
             type="submit"
             className="primary"
@@ -293,9 +332,7 @@ function Editor({ print, ai, ollama, close, saved, moved, session, editCopy }) {
         {error && <p role="alert">{error}</p>}
       </div>
       <dialog className="discard" ref={discard} aria-labelledby="discard-title">
-        <h2 id="discard-title">
-          {session ? "Skip this print?" : "Discard your changes?"}
-        </h2>
+        <h2 id="discard-title">Discard your changes?</h2>
         <p>
           {isNew
             ? "This print has not been saved."
@@ -310,10 +347,65 @@ function Editor({ print, ai, ollama, close, saved, moved, session, editCopy }) {
             Keep editing
           </button>
           <button type="button" onClick={close}>
-            {session ? "Skip without saving" : "Discard changes"}
+            Discard changes
           </button>
         </div>
       </dialog>
+      {(session || !isNew) && (
+        <dialog
+          className="discard delete-dialog"
+          ref={remove}
+          aria-labelledby="remove-title"
+          onCancel={(e) => {
+            if (deletion.busy) e.preventDefault();
+          }}
+          onClose={() => deleteTrigger.current?.focus({ preventScroll: true })}
+        >
+          <h2 id="remove-title">
+            {session ? "Delete this scan?" : "Move print to Trash?"}
+          </h2>
+          <p>
+            {session ? (
+              <>
+                This removes {hasBack ? "both sides" : "the unsaved scan"} and
+                any edits from this session.
+                {session.phone
+                  ? " Your camera roll stays unchanged."
+                  : " Your source files stay on your computer."}
+              </>
+            ) : (
+              <>
+                Move “{print.title}”{print.hasBack ? " and its back" : ""} to
+                Trash? You can restore it from Trash.
+                {dirty && " Unsaved changes will be lost."}
+              </>
+            )}
+          </p>
+          {deletion.error && <p role="alert">{deletion.error}</p>}
+          <div className="controls">
+            <button
+              type="button"
+              disabled={deletion.busy}
+              onClick={() => remove.current.close()}
+            >
+              {session ? "Keep editing" : "Keep print"}
+            </button>
+            <button
+              className="delete-print"
+              type="button"
+              disabled={deletion.busy}
+              onClick={deletePrint}
+            >
+              <Trash2 />
+              {deletion.busy
+                ? "Removing…"
+                : session
+                  ? "Delete scan"
+                  : "Move to Trash"}
+            </button>
+          </div>
+        </dialog>
+      )}
       {session && (
         <p className="session-progress" role="status">
           {session.count} saved locally ·{" "}
@@ -411,15 +503,6 @@ function Editor({ print, ai, ollama, close, saved, moved, session, editCopy }) {
                 >
                   <RotateCw /> Rotate
                 </button>
-                <Enhance
-                  image={print.small}
-                  edit={edit}
-                  disabled={busy}
-                  onApply={(preset, values) => {
-                    setEnhance(preset);
-                    setAdjustments(values);
-                  }}
-                />
               </>
             )}
             {!isNew && (
@@ -567,43 +650,6 @@ function Editor({ print, ai, ollama, close, saved, moved, session, editCopy }) {
               Cancel
             </button>
           )}
-          {!isNew &&
-            (confirm ? (
-              <section className="trash-confirm">
-                <p>
-                  Move this print and its back to Trash? Unsaved edits will be
-                  lost. You can restore both sides.
-                </p>
-                <div className="controls">
-                  <button type="button" onClick={() => setConfirm(false)}>
-                    Keep print
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      run(async () =>
-                        moved(
-                          await api(
-                            "prints/" + print.id + "/trash",
-                            String(print.version),
-                          ),
-                        ),
-                      )
-                    }
-                  >
-                    Move to Trash
-                  </button>
-                </div>
-              </section>
-            ) : (
-              <button
-                className="plain"
-                type="button"
-                onClick={() => setConfirm(true)}
-              >
-                <Trash2 /> Trash this print
-              </button>
-            ))}
           {isNew && (
             <small>
               {print.copy

@@ -117,9 +117,42 @@
   .heading .controls button {
     flex: auto;
   }
-  .editor-row button {
+  .editor-row > button {
     padding-inline: 8px;
     gap: 4px;
+  }
+}
+@media (max-width: 680px) {
+  .editor-row {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .editor-row h1 {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .editor-row > button {
+    min-height: 46px;
+    font-size: 15px;
+    padding-inline: 8px;
+  }
+}
+@media (max-width: 415px) {
+  .editor-row > button {
+    padding-inline: 6px;
+    font-size: 14px;
+  }
+  .editor-row > .enhance-button svg,
+  .editor-row > .plain svg {
+    display: none;
+  }
+}
+@media (max-width: 355px) {
+  .editor-row > button svg {
+    display: none;
   }
 }
 @media (min-width: 801px) {

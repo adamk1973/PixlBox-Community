@@ -24,6 +24,20 @@
   font-size: clamp(31px, 9vw, 42px);
   text-wrap: balance;
 }
+.phone-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.phone-title .delete-print {
+  flex-shrink: 0;
+  padding-inline: 10px;
+  gap: 6px;
+}
+.phone-title:has(button) h1 {
+  font-size: clamp(25px, 7.3vw, 36px);
+}
 .handset p {
   margin: 12px 0 20px;
 }

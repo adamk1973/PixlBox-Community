@@ -108,7 +108,9 @@ test("pair a phone, save two prints and stop the receiver", async ({
         await expect(
           phone.getByRole("button", { name: /Take photo|Choose from photos/ }),
         ).toHaveCount(0);
-        await expect(phone.getByRole("button")).toHaveCount(3);
+        await expect(
+          phone.getByRole("button", { name: "Delete", exact: true }),
+        ).toBeVisible();
         if (!n) {
           await click(phone, "Retake");
           await click(phone, "Cancel");
@@ -256,7 +258,82 @@ test("pair a phone, save two prints and stop the receiver", async ({
   }
 });
 
-test("continuous review advances on save and supports skipping a file", async ({
+test("delete an unsaved phone scan without saving it or losing a failed draft", async ({
+  page,
+  browser,
+}, info) => {
+  const phone = await browser.newPage({
+    viewport: { width: 390, height: 710 },
+    isMobile: true,
+    hasTouch: true,
+  });
+  try {
+    await withArchive(page, async (base) => {
+      await click(page, "Scan with phone");
+      await click(page, "Show QR code");
+      await phone.goto(await scanCode(page));
+      const take = () =>
+        phone.getByLabel("Front camera").setInputFiles("public/cover.jpg");
+      await take();
+      await click(phone, "Delete");
+      await click(phone, "Keep photo");
+      await expect(phone.getByAltText("Front preview")).toBeVisible();
+      await click(phone, "Delete");
+      await click(phone, "Delete scan");
+      await expect(phone.getByText(/Scan removed/)).toBeVisible();
+      await take();
+      await click(phone, "Add back");
+      await phone.getByLabel("Back camera").setInputFiles("public/place.jpg");
+      await click(phone, "Send to PC");
+      await page.getByLabel("Title", { exact: true }).fill("Sample scan");
+      for (const name of ["Delete", "Enhance", "Save & next"]) {
+        await expect(
+          page.getByRole("button", { name, exact: true }),
+        ).toBeInViewport({ ratio: 1 });
+      }
+      await click(page, "Back");
+      await click(page, "Enhance front");
+      await expect(page.getByRole("slider")).toHaveCount(7);
+      await page.screenshot({ path: info.outputPath("controls.png") });
+      await click(page, "Done");
+      await expect(page.getByAltText("Front of print")).toBeVisible();
+      await page.screenshot({ path: info.outputPath("review-delete.png") });
+      await click(page, "Delete");
+      await expect(page.getByRole("dialog")).toContainText("both sides");
+      await click(page, "Keep editing");
+      await expect(page.getByLabel("Title", { exact: true })).toHaveValue(
+        "Sample scan",
+      );
+      await page.route(
+        "**/api/phone/skip/*",
+        (r) => r.fulfill({ status: 503, json: { error: "Test error" } }),
+        { times: 1 },
+      );
+      await click(page, "Delete");
+      await click(page, "Delete scan");
+      await expect(page.getByRole("dialog").getByRole("alert")).toContainText(
+        "draft is still here",
+      );
+      await expect(phone.getByText("Check your PC")).toBeVisible();
+      await click(page, "Delete scan");
+      await expect(phone.getByText(/Scan removed/)).toBeVisible({
+        timeout: 9000,
+      });
+      await expect(
+        phone.getByRole("button", { name: "Take photo" }),
+      ).toBeEnabled();
+      await expect(phone.getByText(/saved on your PC/)).toHaveCount(0);
+      await click(page, "Finish session");
+      expect(
+        (await (await fetch(base + "/api/prints")).json()).prints,
+      ).toHaveLength(0);
+    });
+  } finally {
+    await phone.close();
+  }
+});
+
+test("continuous review advances on save and supports deleting an unsaved scan", async ({
   page,
 }) => {
   await withArchive(page, async (base) => {
@@ -274,8 +351,8 @@ test("continuous review advances on save and supports skipping a file", async ({
     await expect(page.getByLabel("Title")).toHaveValue("cover");
     await click(page, "Save & next");
     await expect(page.getByLabel("Title")).toHaveValue("outing");
-    await click(page, "Skip print");
-    await click(page, "Skip without saving");
+    await click(page, "Delete");
+    await click(page, "Delete scan");
     await expect(page.getByLabel("Title")).toHaveValue("place");
     await page.getByLabel("Finish after this print").check();
     await click(page, "Save & finish");

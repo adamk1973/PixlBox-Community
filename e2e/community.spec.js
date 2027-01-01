@@ -172,7 +172,9 @@ test("folder import, recognition and Trash round trip", async ({
     await page.reload();
     await page.getByLabel("Search archive").fill("sample");
     await page.getByText("Fair", { exact: true }).click();
-    await click("Trash this print");
+    await click("Delete");
+    await click("Keep print");
+    await click("Delete");
     await click("Move to Trash");
     await click("Trash (1)");
     await page.getByText("Restore · Fair").click();

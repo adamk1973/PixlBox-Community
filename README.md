@@ -91,10 +91,12 @@ Use the Windows or local Node source build on a trusted private home network. Th
 1. Connect your phone and PC to the same home network. On your computer select **Scan with phone**. Check the selected Wi-Fi or Ethernet adapter before choosing **Show QR code**.
 2. Scan the code with the phone’s camera and open the link. Keep the code private. It expires after ten minutes and pairs one phone tab.
 3. Lay the print on a contrasting surface in even light and leave a little space around all four sides. Tap **Take photo**, then **Send to PC**. A front is enough. For handwriting on the reverse, tap **Add back** before sending. **Choose from photos** lets you use an existing photo instead. Keep both pages open.
-4. Review the print on the computer. Give it a title, check colors and optionally carry the date forward. Choose **Save & next**. Wait for the phone to confirm the save before starting another print. An interrupted transfer or skipped print is not a backup.
+4. On **Review print**, choose **Enhance** beside **Save & next** to adjust the front. Check the title and date. Choose **Save & next** and wait for the phone to confirm the save before starting another print.
 5. Select **Finish session** on the computer. The upload receiver stops. A paired session lasts up to an hour and expires if the desktop page stops checking in for two minutes.
 
 For phone scans, the PC applies light enhancement to the front and straightens a detected print when the outline is large enough and clear of the frame edges. Review the result before saving. If the full photo appears, use **Adjust crop** to mark the four corners. **Rotate** turns the print a quarter turn. In **Enhance**, choose **Natural** to turn off light enhancement. Original files are preserved. Existing PC files start at full size with natural colors.
+
+To discard a bad shot before sending, tap **Delete** on the phone. After sending, use **Delete** at the top left of **Review print** on the computer. Confirm **Delete scan** to clear both sides and continue scanning. This leaves your camera roll alone. For a saved print, **Delete → Move to Trash** lets you restore it later.
 
 If the connection drops, leave the photo open, check Wi-Fi and keep the same PC scan session open. Tap **Send to PC** again. PixlBox checks the previous transfer before retrying. Only a successful save on the PC counts as a saved print.
 
@@ -104,7 +106,7 @@ If the phone cannot connect, check that both devices are on the same private net
 
 ## Review files continuously
 
-Choose **Import → Review one at a time**. Select one or more fronts. Use **Save & next** to advance or **Skip print** to leave one unsaved. To end a file batch early, check **Finish after this print** and use the same save button. Only carry the date forward when the next print shares it. From a single new print, check **Add another after saving** to continue with a batch. For a whole folder with paired filenames use the regular import instead.
+Choose **Import → Review one at a time**. Select one or more fronts. Use **Save & next** to advance or **Delete → Delete scan** to skip a print. Your source files stay on your computer. To end a file batch early, check **Finish after this print** and use the same save button. Only carry the date forward when the next print shares it. From a single new print, check **Add another after saving** to continue with a batch. For a whole folder with paired filenames use the regular import instead.
 
 ## Compare colors and explore the timeline
 

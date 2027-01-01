@@ -127,10 +127,23 @@ export function ScanSession({ initial, close, saved, Editor, catalog }) {
     window.scrollTo(0, 0);
   }
   async function skip() {
-    if (phone && pending)
-      await api("phone/skip/" + pending, link.owner).catch(() =>
-        setIssue("Check the session on your phone."),
-      );
+    // Bind removal to the transfer in review, even if a later poll arrives.
+    const transfer = draft?.transfer || pending;
+    if (phone && transfer) {
+      try {
+        await api("phone/skip/" + transfer, link.owner);
+      } catch (e) {
+        // A lost reply may mean the receiver already released this exact scan.
+        // Never advance past an unconfirmed failure or discard another print.
+        if (e.status !== 410) {
+          const state = await api("phone/state", link.owner);
+          if (state.pending === transfer)
+            throw new Error(
+              "Could not remove the scan. Your draft is still here. Try again.",
+            );
+        }
+      }
+    }
     advance();
   }
   if (draft)
@@ -202,7 +215,9 @@ export function ScanSession({ initial, close, saved, Editor, catalog }) {
           <button disabled={busy} onClick={() => setFailed(false)}>
             Retry
           </button>
-          <button onClick={skip}>Skip print</button>
+          <button disabled={busy} onClick={() => run(skip)}>
+            Skip print
+          </button>
         </div>
       ) : phone ? (
         !link ? (

@@ -103,3 +103,11 @@
 **Why** — A failed connection check could disable sending while the warning was off screen. Showing both sets of pickers made a back look required. Users need to see the effect of corrections before committing a scan.
 
 **Alternatives considered** — Sending automatically after capture would remove the chance to retake or add handwriting. Separate save buttons and permanent slider panels crowded the editor. Preserve a single decision at each step, and use a fresh check and the same transfer ID on retry.
+
+## 2026-12-31 | Keep Delete and Enhance visible during review
+
+**What** — Place Delete at the left and Enhance beside Save & next in src/main.jsx. Use native confirmation dialogs in the editor and phone/main.jsx. The session in src/ScanSession.jsx reconciles a lost removal response by transfer ID. Retain the Interior feedback hook, revision and MIT license described above. No new upstream code.
+
+**Why** — A user reviewing a shot could miss the adjustment controls and could not find a clear way to reject the scan. A rejected scan should never count as saved. A deletion failure should keep the draft available to retry.
+
+**Alternatives considered** — Skip print and the below-photo tools were hard to find. Immediate deletion could lose a good scan. Keep one primary save action and a separate confirmation that spells out what will be removed.

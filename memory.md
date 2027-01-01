@@ -61,3 +61,7 @@ The archive offers a folder for ordinary photo viewers and a ZIP for other brows
 ## 2026-12-31 | Front-first phone scanning and Enhance
 
 Take photo leads directly to a front preview with Send to PC. Add back and Retake are secondary. Status checks resume when the camera closes. Allow explicit retries even when the last check failed and reconcile the same transfer before resending. Save confirmation still comes from the archive. The PC has a single submit per print, with optional file batch behavior. Choose Enhance for presets, live Before/After, seven local adjustments and Reset sliders. Edit a copy starts again from the original. Tests use public samples, temporary archives and emulated handset sizes. Retest the native camera, Wi-Fi interruption and resumption on physical phones. The local HTTP limitation remains.
+
+## 2026-12-31 | Review print toolbar
+
+Delete replaces Skip print at the left of Review print. Enhance beside Save & next opens all seven controls even when the back is showing. Delete scan discards only the current unsaved draft after confirmation. The phone also has Delete before sending. The saved print action moves the print to recoverable Trash. Test against temporary archives and public sample photos. An already open review keeps the old interface until the next load. Finish pending scans before reloading.

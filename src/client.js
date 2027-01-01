@@ -6,7 +6,10 @@ export async function api(path, body) {
   );
   const data = await response.json();
   if (!response.ok)
-    throw new Error(data.error || "Could not reach the archive.");
+    throw Object.assign(
+      new Error(data.error || "Could not reach the archive."),
+      { status: response.status },
+    );
   return data;
 }
 export async function openImage(file) {

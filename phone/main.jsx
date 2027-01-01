@@ -155,6 +155,8 @@ function Scanner() {
               ? "Next print"
               : "Scan a print";
   const heading = useRef(null);
+  const discard = useRef(null);
+  const [removed, setRemoved] = useState(false);
   useEffect(() => {
     heading.current?.focus({ preventScroll: true });
     window.scrollTo(0, 0);
@@ -172,14 +174,11 @@ function Scanner() {
       setWaiting(false);
       setId("");
       setEditing("");
-      if (result.state === "saved") {
-        setSaved((n) => n + 1);
-        setFront(null);
-        setBack(null);
-        setError("");
-      } else {
-        setError("The PC skipped this print. Retake it or send it again.");
-      }
+      if (result.state === "saved") setSaved((n) => n + 1);
+      setRemoved(result.state === "skipped");
+      setFront(null);
+      setBack(null);
+      setError("");
     }
   }
   useEffect(() => {
@@ -240,6 +239,7 @@ function Scanner() {
         URL.revokeObjectURL(url);
       }
       setId("");
+      setRemoved(false);
       if (editing === "Back") setBack(file);
       else setFront(file);
       setEditing("");
@@ -286,9 +286,50 @@ function Scanner() {
         </p>
       ) : (
         <>
-          <h1 ref={heading} tabIndex={-1}>
-            {title}
-          </h1>
+          <div className="phone-title">
+            <h1 ref={heading} tabIndex={-1}>
+              {title}
+            </h1>
+            {connected && review && !waiting && !id && (
+              <button
+                className="delete-print"
+                disabled={busy}
+                aria-haspopup="dialog"
+                onClick={() => discard.current.showModal()}
+              >
+                <Trash2 />
+                Delete
+              </button>
+            )}
+          </div>
+          <dialog
+            ref={discard}
+            className="discard delete-dialog"
+            aria-labelledby="discard-heading"
+          >
+            <h2 id="discard-heading">Delete this scan?</h2>
+            <p>
+              This clears {back ? "both sides" : "this photo"} from the scanner.
+              Your camera roll stays unchanged.
+            </p>
+            <div className="controls">
+              <button onClick={() => discard.current.close()}>
+                Keep photo
+              </button>
+              <button
+                className="delete-print"
+                onClick={() => {
+                  discard.current.close();
+                  setFront(null);
+                  setBack(null);
+                  setRemoved(true);
+                  setError("");
+                }}
+              >
+                Delete scan
+              </button>
+            </div>
+          </dialog>
           {(!connected || waiting) && problem && <p role="alert">{problem}</p>}
           {connected &&
             (waiting ? (
@@ -341,6 +382,9 @@ function Scanner() {
               </>
             ) : (
               <>
+                {removed && !editing && (
+                  <p role="status">Scan removed. Ready for another photo.</p>
+                )}
                 <p>
                   {editing === "Back"
                     ? "Photograph any handwriting on the back. Both sides will travel together."

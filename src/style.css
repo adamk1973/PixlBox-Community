@@ -217,10 +217,30 @@ button[aria-pressed="true"]:hover {
   padding-left: 24px;
   border-left: 1px solid var(--line);
 }
-.editor-row .primary {
+.editor-row > .primary {
   margin-left: auto;
   min-width: 148px;
 }
+.editor-row > .enhance-button {
+  color: var(--violet);
+  margin-left: auto;
+  min-height: 50px;
+  border-color: #a38acb;
+}
+.editor-row.edit-draft > .primary {
+  margin-left: 0;
+}
+button.delete-print {
+  color: #ffb4af;
+  background: #391f26;
+  border-color: #ba6167;
+}
+button.delete-print:hover {
+  background: #552832;
+  border-color: #ffaaa7;
+}
+.delete-dialog p { overflow-wrap: anywhere; }
+.delete-dialog .controls button { min-height: 48px; font-size: 16px; }
 .editor :is(input, textarea, button, select, summary) {
   scroll-margin-block: 106px 16px;
 }
@@ -514,7 +534,7 @@ textarea {
     border: 0;
     padding: 0;
   }
-  .editor-row .primary {
+  .editor-row > .primary {
     min-width: auto;
     padding-inline: 12px;
     min-height: 46px;
@@ -551,10 +571,10 @@ textarea {
     font-size: 20px;
     margin-inline: auto;
   }
-  .editor-row .primary {
+  .editor-row > .primary {
     margin-left: 0;
   }
-  .editor-row .plain {
+  .editor-row > .plain {
     gap: 4px;
   }
   .workspace {
@@ -635,8 +655,7 @@ textarea {
 }
 .transfer-box,
 .export[open],
-.people[open],
-.trash-confirm {
+.people[open] {
   background: var(--panel);
   border: 1px solid var(--line);
   border-radius: 14px;

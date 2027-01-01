@@ -4,20 +4,22 @@ import { developScan, scaled } from "./imaging.js";
 import { adjustPixels, controls, hasAdjustments } from "./adjustments.js";
 import "./enhance.css";
 
-export function Enhance({ image, edit, disabled, onApply }) {
+export function Enhance({ image, edit, disabled, onApply, frontOnly }) {
   const [open, setOpen] = useState(false);
   const trigger = useRef(null);
   return (
     <>
       <button
         ref={trigger}
+        className="enhance-button"
+        title="Adjust brightness, contrast, shadows, highlights, saturation, warmth and sharpness"
         type="button"
         disabled={disabled}
         aria-haspopup="dialog"
         onClick={() => setOpen(true)}
       >
         <SlidersHorizontal />
-        Enhance
+        {frontOnly ? "Enhance front" : "Enhance"}
       </button>
       {open && (
         <Panel
