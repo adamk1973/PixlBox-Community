@@ -2,7 +2,7 @@
 
 Notable changes to PixlBox Community Edition. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions are early alphas, so keep separate copies of your original photographs.
 
-## [0.1.0-alpha.2] - Unreleased
+## [0.1.0-alpha.2] - 2027-01-01
 
 ### Before you update
 
@@ -19,6 +19,11 @@ Notable changes to PixlBox Community Edition. The format follows [Keep a Changel
 - Save filtered prints to a checked folder or a ZIP for any photo viewer.
 - Download a checked backup of the whole archive, and restore one after a review. Each restore first makes a safety copy. Both check for free space before they start and say how much they need.
 - Preview prints in Trash, and empty it after confirming the exact contents. Deleted photos are overwritten in the archive file.
+- Step through prints with Next and Previous, and use the browser’s Back button and bookmarks.
+- Select several prints to set a date, add a note or move them to Trash together.
+- **Edit photo** changes the crop, rotation or colors of a saved print without making a copy.
+- Exported fronts carry the title, names, notes and date inside the file.
+- Use folder years as dates, and crop automatically, while importing a folder.
 - Import Epson FastFoto folders with the original, its enhanced copy and the back together.
 - Replace a wrong back on a saved print.
 - Container image for ARM64 computers alongside x86-64.
@@ -26,6 +31,7 @@ Notable changes to PixlBox Community Edition. The format follows [Keep a Changel
 
 ### Changed
 
+- One **Add prints** button offers phone scanning, photos and folder import. Trash moved to the top of the archive.
 - Photos are stored apart from titles, dates and names, so large archives open much faster.
 - Save, Delete and Enhance stay within reach while editing, and leaving a changed draft asks first.
 

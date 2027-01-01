@@ -33,19 +33,19 @@ Use one installation per archive. Each option stores its own local database. Kee
 
 [Download for Windows x64](https://github.com/adamk1973/PixlBox-Community/releases/download/v0.1.0-alpha.2/PixlBox-Community-0.1.0-alpha.2-Setup-x64.exe) and run Setup. This alpha is **unsigned**. Windows may show an unknown publisher warning. [Compare the SHA-256 checksum](https://github.com/adamk1973/PixlBox-Community/releases/download/v0.1.0-alpha.2/SHA256SUMS.txt) before installing. Node.js is included.
 
-Open **PixlBox Community** from Start and choose **Try a sample print**. Your browser opens on this PC at `http://127.0.0.1:4378`. To stop the app, right-click its tray icon and choose **Quit PixlBox**. After quitting, back up the whole `%LOCALAPPDATA%\PixlBox Community\Data` folder. Uninstalling leaves this folder in place.
+Open **PixlBox Community** from Start and choose **Try a sample print**. Your browser opens through a private link that changes at each start, so other accounts on the PC cannot open your archive. Always open PixlBox from Start or its tray icon. To use a different browser, right-click the tray icon and choose **Copy private link**. To stop the app, right-click its tray icon and choose **Quit PixlBox**. After quitting, back up the whole `%LOCALAPPDATA%\PixlBox Community\Data` folder. Uninstalling leaves this folder in place.
 
 ### Docker (Linux)
 
-Run this command on the computer where you will use PixlBox.
+Run this command on the computer where you will use PixlBox. The image supports x86-64 and ARM64.
 
 ```sh
 docker run -d --name pixlbox --restart unless-stopped --read-only --cap-drop ALL -p 127.0.0.1:4377:4377 -v pixlbox-data:/data ghcr.io/adamk1973/pixlbox-community:0.1.0-alpha.2
 ```
 
-Open [the local archive](http://127.0.0.1:4377) on the Docker host. Use `docker stop pixlbox` and `docker start pixlbox` to stop and restart. Keep the named volume `pixlbox-data` and back it up while stopped. Leave the loopback address in place. There is no login.
+Open [the local archive](http://127.0.0.1:4377) on the Docker host. Use `docker stop pixlbox` and `docker start pixlbox` to stop and restart. Keep the named volume `pixlbox-data` and back it up while stopped. Leave the loopback address in place. Anyone who can use this computer can open the archive. To require a private link, see `PIXLBOX_ACCESS` in [Security and privacy](SECURITY.md).
 
-For an offline transfer, download the [image archive](https://github.com/adamk1973/PixlBox-Community/releases/download/v0.1.0-alpha.2/PixlBox-Community-0.1.0-alpha.2-linux-amd64.tar.gz), check its SHA-256 and run `docker load -i PixlBox-Community-0.1.0-alpha.2-linux-amd64.tar.gz` before the command above.
+For an offline transfer to an x86-64 computer, download the [image archive](https://github.com/adamk1973/PixlBox-Community/releases/download/v0.1.0-alpha.2/PixlBox-Community-0.1.0-alpha.2-linux-amd64.tar.gz), check its SHA-256 and run `docker load -i PixlBox-Community-0.1.0-alpha.2-linux-amd64.tar.gz` before the command above.
 
 ### Portable ZIP with Node.js
 
@@ -53,7 +53,7 @@ For an offline transfer, download the [image archive](https://github.com/adamk19
 2. Open a terminal in the extracted folder containing `server.js` and run `node server.js`. The ZIP already includes the built interface.
 3. Enter `http://127.0.0.1:4377` in your browser and choose **Try a sample print**. Press Ctrl+C in the terminal to stop the app.
 
-Use copies of prints while testing this alpha. PixlBox has no login. Keep it on your own computer and back up the unencrypted archive. This edition has its own database and does not connect to your hosted PixlBox account. Read the [security and privacy notes](SECURITY.md).
+Use copies of prints while testing this alpha. Node and Docker start without a login. Keep PixlBox on your own computer and back up the unencrypted archive. This edition has its own database and does not connect to your hosted PixlBox account. Read the [security and privacy notes](SECURITY.md).
 
 ## Run from source
 
@@ -88,16 +88,23 @@ Enter `http://127.0.0.1:4377` in your browser. Press Ctrl+C to stop. The default
 
 ## Save a print
 
-1. Select **Add your first print** or try the sample from the Library of Congress. You can cancel before saving.
+1. Choose **Scan with phone**, **Choose photos** or **Import a folder**. To look around first, choose **Try a sample print** from the Library of Congress. Once you have prints, the same choices are under **Add prints**. You can cancel before saving.
 2. Check the preview. Choose **Auto crop** to use a detected outline, **Adjust crop** to position the four corners yourself or **Full photo** to undo a crop. In Adjust crop, drag the handles or use the arrow keys. Shift and an arrow move a corner farther. Choose rotation, faded color restoration or negative conversion before saving.
 3. Add the back now or reopen the saved print and attach it later. Review the images and enter a title, date and notes.
 4. Save. Reopen the print to download its unmodified originals or the edited front as a JPEG. Search matches title, date and notes.
 
 Choose JPEG, PNG or WebP files up to 32 MiB and 64 megapixels each. A saved original cannot be replaced. If you attached the wrong back, open the print, choose **Replace back** and save. Keep separate originals.
 
+## Browse and change prints
+
+- Open a print and use **Next** and **Previous**, or the left and right arrow keys, to move through the prints you filtered. Your browser’s Back button returns to the archive.
+- **Edit photo** changes the crop, rotation or colors of a saved print. It works from the untouched original. Named faces follow the change. PixlBox tells you before saving if a new crop would cut one out.
+- **Select** marks several prints at once. Set one date, add the same note or move them to Trash. If a print was changed elsewhere, only that print is skipped and you can retry it.
+- Dates can be written the way you remember them. “Summer ’82” appears under 1982 in the timeline.
+
 ## Review and empty Trash
 
-In **Print details**, choose **Delete → Move to Trash**. Both sides stay together in your local archive, even after restarting PixlBox. Open **Trash** and select a print to preview it. **Close** leaves it there. **Restore** returns it to the archive.
+In **Print details**, choose **Delete → Move to Trash**. Both sides stay together in your local archive, even after restarting PixlBox. Open **Trash** at the top of the archive and select a print to preview it. **Close** leaves it there. **Restore** returns it to the archive.
 
 Prints stay in Trash until you act. To remove all of them, clear any search, select **Empty Trash**, check the count and confirm **Delete forever**. This permanently removes the originals, scans, backs, notes and face data for those prints. PixlBox overwrites the deleted photos and returns the space to your disk in the background. You can keep working. Separate files, exports and backups are unaffected.
 
@@ -119,11 +126,11 @@ If the connection drops, leave the photo open, check Wi-Fi and keep the same PC 
 
 To try again after saving, open a print and choose **Edit a copy** on its front. Start with a saved print that has no pending edits. The new draft uses the original front, date, notes and back. **Save copy** adds another print to the archive. Face labels stay with the first print because cropping changes their positions.
 
-If the phone cannot connect, check that both devices are on the same private network and can reach each other. Guest Wi-Fi, VPNs and local firewalls can prevent this. Do not disable security controls or forward a router port. Instead, transfer files to the PC and use **Import**. Camera behavior depends on the phone. For HEIC photos, choose JPEG in camera settings or convert a copy first. Phone pairing uses local HTTP to deliver the scanner page. See the [network limitations](SECURITY.md#phone-scanning) before use.
+If the phone cannot connect, check that both devices are on the same private network and can reach each other. Guest Wi-Fi, VPNs and local firewalls can prevent this. Do not disable security controls or forward a router port. Instead, transfer files to the PC and use **Add prints**. Camera behavior depends on the phone. For HEIC photos, choose JPEG in camera settings or convert a copy first. Phone pairing uses local HTTP to deliver the scanner page. See the [network limitations](SECURITY.md#phone-scanning) before use.
 
 ## Review files continuously
 
-Choose **Import → Review one at a time**. Select one or more fronts. Use **Save & next** to advance or **Delete → Delete scan** to skip a print. Your source files stay on your computer. To end a file batch early, check **Finish after this print** and use the same save button. Only carry the date forward when the next print shares it. From a single new print, check **Add another after saving** to continue with a batch. For a whole folder with paired filenames use the regular import instead.
+Choose **Add prints → Choose photos**. Select one or more fronts. Use **Save & next** to advance or **Delete → Delete scan** to skip a print. Your source files stay on your computer. To end a file batch early, check **Finish after this print** and use the same save button. Only carry the date forward when the next print shares it. From a single new print, check **Add another after saving** to continue with a batch. For a whole folder with paired filenames use the regular import instead.
 
 ## Compare colors and explore the timeline
 
@@ -137,11 +144,12 @@ Choose **Timeline** in a populated archive. Filter by decade, year or a person w
 
 ## Import a folder or mounted NAS share
 
-Choose **Import**, then select a folder on your computer, mapped drive or mounted NAS. Desktop Edge or Chrome supports whole folders. You can also select multiple files. This copies images into local storage. Allow room for originals, scans and thumbnails. Keep the live database on a local disk.
+Choose **Add prints → Import a folder**, then select a folder on your computer, mapped drive or mounted NAS. Desktop Edge or Chrome supports whole folders. You can also select multiple files. This copies images into local storage. Allow room for originals, scans and thumbnails. Keep the live database on a local disk.
 
 - Keep pairs in the same folder. Use `pic_front.jpg` with `pic_back.jpg`, `pic_a.jpg` with `pic_b.jpg`, or `pic.jpg` with `pic_b.jpg`. Epson FastFoto folders work as they are. `pic.jpg` is kept as the original, its color-corrected `pic_a.jpg` becomes the edited scan and `pic_b.jpg` is the back. Suffixes are case insensitive. Check filenames before importing. Ambiguous groups and lone backs are skipped.
 - The preview lists up to 100 matching rows. The total covers the entire selection. All accepted rows are included when you click **Import prints**. Split very large collections into smaller batches.
-- Prints save one at a time with natural color and full framing. Pause after the current print or retry failed files. Reselecting a folder skips identical fronts previously saved by batch import. A conflicting back needs review. Single-print saves are separate.
+- **Use folder years as dates** fills in a date when a folder name contains a year, such as `1962 Lake`. **Crop and straighten automatically** helps with prints that were photographed or scanned with a border around them.
+- Prints save one at a time with natural color. Pause after the current print or retry failed files. Fronts that are already in the archive are skipped, including prints you saved by hand. A conflicting back needs review.
 - A NAS is a file source and backup destination. There is no live index, shared database or remote login.
 
 ## Find people locally
@@ -156,6 +164,7 @@ Choose **Save to computer** below the archive filters. The count shows which pri
 
 - Open **Photos** to browse edited fronts and any matching backs. Each pair shares a number and title.
 - **Originals** keeps the front files unchanged. **Photo notes.txt** includes titles, dates, names and notes.
+- The edited fronts also carry the title, names, notes and date inside the file, where many photo apps can read them. Approximate dates are kept as text.
 - Keep the folder private. Photos may include camera metadata. For a full archive with recognition data and Trash, also use **Backups**.
 
 Community stores your archive on your own computer and has no Cloud quota. A folder export leaves the archive in place. Saving on the same disk uses more local space. To free space in PixlBox Cloud, use the separate signed-in Cloud library.
@@ -192,7 +201,7 @@ From the archive choose **Backups → Download backup** for one checked SQLite c
 
 To recover, close other archive tabs and finish any scan session. Choose **Backups → Choose backup** and select a trusted PixlBox .sqlite file. Review the counts, then confirm **Replace archive** only if you want to replace the entire current archive. A restore creates a dated safety copy in the data folder under `Restore points`. Choose that copy through the same dialog to undo a restore. Reopen a print and check both sides afterward.
 
-Only run this preview on a trusted machine. There is no account or login. Local users and programs with access to this service or its database can read photos and notes. Keep the default loopback port binding. Do not expose it through a public port, reverse proxy or shared network. The SQLite file is unencrypted. Use disk encryption and restrict access to your backups.
+Only run this preview on a trusted machine. Programs running under your own account can read the database, and with Node or Docker any local user can open the service unless `PIXLBOX_ACCESS` is set. Keep the default loopback port binding. Do not expose it through a public port, reverse proxy or shared network. The SQLite file is unencrypted. Use disk encryption and restrict access to your backups.
 
 For a running Node archive, use `npm run backup -- "path-to-private-backup-folder"`. A local SQLite snapshot passes an integrity check before copying. The command compares the destination bytes before naming the file `pixlbox.sqlite`. It creates a new dated subdirectory each time. A failed copy may leave a partial file. Reserve enough local space for the temporary snapshot. A private mapped NAS drive also works as the destination.
 
