@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useLayoutEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
   Plus,
@@ -160,7 +160,8 @@ function Editor({ print, ai, ollama, close, saved, moved, session, editCopy }) {
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty, busy]);
-  useEffect(() => {
+  // Set initial focus before the first paint so it cannot interrupt typing.
+  useLayoutEffect(() => {
     window.scrollTo(0, 0);
     h.current.focus({ preventScroll: true });
   }, []);

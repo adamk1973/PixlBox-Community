@@ -167,6 +167,7 @@ test("pair a phone, save two prints and stop the receiver", async ({
         });
         await page.getByLabel("Title").fill("Box " + n);
         await checkLight(page);
+        await expect(page.getByLabel("Title")).toHaveValue("Box " + n);
         if (!n) {
           await click(page, "Back");
           await page.getByAltText("Back of print").waitFor();

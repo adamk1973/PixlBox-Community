@@ -77,6 +77,7 @@ test("preview, apply and download restored colors without changing the original"
     await page.screenshot({ path: info.outputPath("enhance.png") });
     await page.keyboard.press("Escape");
     await expect(adjust).toBeFocused();
+    await expect(page.getByLabel("Title")).toHaveValue("Colorado test");
     await button("Rotate").click();
     await adjust.click();
     await expect(preset("Natural")).toBeChecked();
