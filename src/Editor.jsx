@@ -24,9 +24,10 @@ import { DeleteDialog, DiscardDialog, NamesDialog } from "./EditorDialogs.jsx";
 import { Enhance } from "./Enhance.jsx";
 import { hasAdjustments } from "./adjustments.js";
 import { useAsyncAction } from "./useAsyncAction.js";
-import { preparePrint, openImage, api, photoPath } from "./client.js";
+import { preparePrint, openImage, api, photoPath, saveFile } from "./client.js";
 import { useLeaveGuard } from "./navigation.js";
 import { facesAfterEdit, findEdit, sameFrame } from "./reedit.js";
+import { extension } from "./pc-folder.js";
 import { withDetails } from "./photo-details.js";
 import { turnUpright } from "./upright.js";
 import { Pager } from "./Pager.jsx";
@@ -306,11 +307,20 @@ export function Editor({
     setWorking("scan");
     run(async () => {
       const file = await withDetails(await readPhoto(print, "scan"), print);
-      const link = document.createElement("a");
-      link.href = URL.createObjectURL(file);
-      link.download = print.title + "-scan.jpg";
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+      saveFile(file, print.title + "-scan.jpg");
+    });
+  }
+  function downloadStored(event) {
+    event.preventDefault();
+    if (busy) return;
+    setWorking("original");
+    run(async () => {
+      const file = await readPhoto(
+        print,
+        side === "front" ? "original" : "back",
+      );
+      // "Mr. Smith-front" would otherwise be saved without a file type.
+      saveFile(file, title + "-" + side + "." + extension(file));
     });
   }
 
@@ -581,6 +591,7 @@ export function Editor({
                     side === "front" ? "original" : "back",
                   )}
                   download={title + "-" + side}
+                  onClick={downloadStored}
                 >
                   <Download /> Original
                 </a>

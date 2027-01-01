@@ -74,8 +74,10 @@ export async function findEdit({ small, corners, width, height }, scan) {
     }
   if (!best) return null;
   const { corners: outline, turns } = best;
+  // The same preset lands within about 2 levels of 255 on the sample prints,
+  // and most manual slider changes land further away than that.
   let enhance = null,
-    closest = 5;
+    closest = 2.2;
   const colors = sample(scan, 48);
   for (const preset of presets) {
     const { output } = await developScan(scaled(small, 700), {

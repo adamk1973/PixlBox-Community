@@ -80,6 +80,9 @@ test("local print workflow, failure and retry", async ({ page }, info) => {
       await click(side);
       const download = page.waitForEvent("download");
       await page.getByText("Original", { exact: true }).click();
+      expect((await download).suggestedFilename()).toBe(
+        "At the fair-" + side.toLowerCase() + ".jpg",
+      );
       expect(await readFile(await (await download).path())).toEqual(
         await readFile("public/" + filename + ".jpg"),
       );

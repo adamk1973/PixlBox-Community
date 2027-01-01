@@ -147,7 +147,7 @@
   .bar-tools {
     gap: 14px;
   }
-  .bar-tools b {
+  .bar-tools > button b {
     position: absolute;
     clip-path: inset(50%);
     width: 1px;
@@ -194,6 +194,12 @@
   }
 }
 @media (max-width: 355px) {
+  .bar-tools {
+    gap: 8px;
+  }
+  .bar-tools > button {
+    padding-inline: 8px;
+  }
   .editor-row > button svg {
     display: none;
   }

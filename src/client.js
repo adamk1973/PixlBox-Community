@@ -7,6 +7,13 @@ export const photoPath = (print, kind) =>
   "/" +
   kind +
   (kind === "original" ? "" : "?v=" + print.version);
+export function saveFile(file, name) {
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(file);
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+}
 export async function api(path, body) {
   const response = await fetch(
     "/api/" + path,

@@ -457,15 +457,15 @@ textarea {
   display: flex;
   gap: 22px;
 }
-.bar-tools button {
+.bar-tools > button {
   font-size: 15px;
   background: transparent;
 }
-.bar-tools .plain {
+.bar-tools > .plain {
   gap: 6px;
   color: var(--muted);
 }
-.bar-tools b {
+.bar-tools > button b {
   margin-left: 4px;
   font-weight: inherit;
 }
@@ -623,6 +623,7 @@ textarea {
   overflow: hidden;
   display: grid;
   grid-template-columns: 100%;
+  align-content: start;
   text-align: left;
   background: var(--panel);
   gap: 6px;

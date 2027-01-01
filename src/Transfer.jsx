@@ -18,7 +18,7 @@ import {
 import { planImport, exportPrints } from "./transfer.js";
 import { useLeaveGuard } from "./navigation.js";
 import { useAsyncAction } from "./useAsyncAction.js";
-import { api, openImage } from "./client.js";
+import { api, openImage, saveFile } from "./client.js";
 
 export function Import({ close, startBatch, imported }) {
   const folder = useRef(),
@@ -364,11 +364,7 @@ export function Export({ prints, total }) {
       const { savePhotos } = await import("./save-photos.js");
       const output = await savePhotos(prints, root, setProgress);
       if (output.blob) {
-        const a = document.createElement("a");
-        a.href = URL.createObjectURL(output.blob);
-        a.download = output.name;
-        a.click();
-        setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+        saveFile(output.blob, output.name);
         setResult(
           "Download started. Open " +
             output.name +
