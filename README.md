@@ -21,7 +21,7 @@ Keep the handwriting on the back of an old photograph with the picture on the fr
 
 The two are separate. They do not sync, and Community never contacts Cloud. You can start with either one and export your photos at any time.
 
-[Download for Windows x64](https://github.com/adamk1973/PixlBox-Community/releases/download/v0.1.0-alpha.2/PixlBox-Community-0.1.0-alpha.2-Setup-x64.exe) · [Docker image](#docker-linux) · [Node ZIP](https://github.com/adamk1973/PixlBox-Community/releases/download/v0.1.0-alpha.2/PixlBox-Community-0.1.0-alpha.2.zip) · [Release notes](https://github.com/adamk1973/PixlBox-Community/releases/tag/v0.1.0-alpha.2) · [PixlBox Cloud](https://pixlbox.app) · [Report an issue](https://github.com/adamk1973/PixlBox-Community/issues)
+[Download for Windows x64](https://github.com/adamk1973/PixlBox-Community/releases) · [Docker image](#docker-linux) · [Node ZIP](https://github.com/adamk1973/PixlBox-Community/releases) · [Release notes](https://github.com/adamk1973/PixlBox-Community/releases) · [PixlBox Cloud](https://pixlbox.app) · [Report an issue](https://github.com/adamk1973/PixlBox-Community/issues)
 
 The Windows alpha is **unsigned**, so Windows may show an unknown publisher warning. See the [code signing policy](CODE-SIGNING.md) and [privacy and security](SECURITY.md) notes.
 
@@ -31,7 +31,7 @@ Use one installation per archive. Each option stores its own local database. Kee
 
 ### Windows x64
 
-[Download for Windows x64](https://github.com/adamk1973/PixlBox-Community/releases/download/v0.1.0-alpha.2/PixlBox-Community-0.1.0-alpha.2-Setup-x64.exe) and run Setup. This alpha is **unsigned**. Windows may show an unknown publisher warning. [Compare the SHA-256 checksum](https://github.com/adamk1973/PixlBox-Community/releases/download/v0.1.0-alpha.2/SHA256SUMS.txt) before installing. Node.js is included.
+[Download for Windows x64](https://github.com/adamk1973/PixlBox-Community/releases) and run Setup. This alpha is **unsigned**. Windows may show an unknown publisher warning. [Compare the SHA-256 checksum](https://github.com/adamk1973/PixlBox-Community/releases) before installing. Node.js is included.
 
 Open **PixlBox Community** from Start and choose **Try a sample print**. Your browser opens through a private link that changes at each start, so other accounts on the PC cannot open your archive. Always open PixlBox from Start or its tray icon. To use a different browser, right-click the tray icon and choose **Copy private link**. To stop the app, right-click its tray icon and choose **Quit PixlBox**. After quitting, back up the whole `%LOCALAPPDATA%\PixlBox Community\Data` folder. Uninstalling leaves this folder in place.
 
@@ -45,7 +45,7 @@ docker run -d --name pixlbox --restart unless-stopped --read-only --cap-drop ALL
 
 Open [the local archive](http://127.0.0.1:4377) on the Docker host. Use `docker stop pixlbox` and `docker start pixlbox` to stop and restart. Keep the named volume `pixlbox-data` and back it up while stopped. Leave the loopback address in place. Anyone who can use this computer can open the archive. To require a private link, see `PIXLBOX_ACCESS` in [Security and privacy](SECURITY.md).
 
-For an offline transfer to an x86-64 computer, download the [image archive](https://github.com/adamk1973/PixlBox-Community/releases/download/v0.1.0-alpha.2/PixlBox-Community-0.1.0-alpha.2-linux-amd64.tar.gz), check its SHA-256 and run `docker load -i PixlBox-Community-0.1.0-alpha.2-linux-amd64.tar.gz` before the command above.
+For an offline transfer to an x86-64 computer, download the [image archive](https://github.com/adamk1973/PixlBox-Community/releases), check its SHA-256 and run `docker load -i PixlBox-Community-0.1.0-alpha.2-linux-amd64.tar.gz` before the command above.
 
 ### Portable ZIP with Node.js
 
